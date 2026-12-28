@@ -89,8 +89,10 @@ function readSegments(node: Node): Name[] {
 
 function readType(node: Node): TypeExpression {
   switch (node.name) {
-    case "repeated-type":
-      return { kind: "repeated", of: readType(part(node, 1)) };
+    case "list-type":
+      return { kind: "list", of: readType(part(node, 0)) };
+    case "group-type":
+      return readType(part(node, 1));
     case "optional-type":
       return { kind: "optional", of: readType(part(node, 1)) };
     case "lambda-type": {

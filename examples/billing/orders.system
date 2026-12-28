@@ -5,7 +5,7 @@ system Orders {
 
   // Embedded systems. Only Orders can use them.
 
-  embed repeated Cart carts;
+  embed Cart[] carts;
 
   embed Checkout checkout {
     CartContents = CheckoutCart;   // An adapter that uses Cart.
@@ -26,7 +26,7 @@ system Orders {
   // What Orders needs
 
   port Invoicing {
-    action Issue(CustomerId customer, repeated Item items) returns (InvoiceId);
+    action Issue(CustomerId customer, Item[] items) returns (InvoiceId);
   }
 }
 
@@ -39,7 +39,7 @@ data Item {
 system Cart {
   action Add(Item item);
   action Clear();
-  signal repeated Item items;
+  signal Item[] items;
 }
 
 /// Makes the invoice for a cart.
@@ -47,10 +47,10 @@ system Checkout {
   action Submit(CustomerId customer) returns (InvoiceId) fails (EmptyCart);
   event Completed { CustomerId customer; InvoiceId invoice; }
 
-  port CartContents(CustomerId customer) returns (repeated Item);
+  port CartContents(CustomerId customer) returns (Item[]);
 
   port Invoicing {
-    action Issue(CustomerId customer, repeated Item items) returns (InvoiceId);
+    action Issue(CustomerId customer, Item[] items) returns (InvoiceId);
   }
 
   data EmptyCart { CustomerId customer; }

@@ -252,7 +252,7 @@ stateDiagram-v2
       <pre class="code"><code>data Invoice {
   key InvoiceId id;
   CustomerId customer;
-  repeated LineItem lines;
+  LineItem[] lines;
   InvoiceStatus status;
   Money total;
   optional timestamp paid_at;
@@ -495,7 +495,7 @@ implies-condition = condition + gap + "implies" + gap + condition    <i># infix<
         <thead><tr><th>You write</th><th>Meaning</th></tr></thead>
         <tbody>
           <tr><td><code>paid_at is present</code>, <code>is missing</code></td><td>An optional value or stored data is there, or is not.</td></tr>
-          <tr><td><code>lines is empty</code></td><td>A repeated field has no items.</td></tr>
+          <tr><td><code>lines is empty</code></td><td>A list has no items.</td></tr>
           <tr><td><code>status is DRAFT | ISSUED</code></td><td>The value is one of these enum values.</td></tr>
           <tr><td><code>Invoice[id] is Paid</code></td><td>The data is in this state. Missing data is in no state.</td></tr>
           <tr><td><code>is not</code></td><td>The opposite of each line above.</td></tr>

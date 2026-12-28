@@ -19,7 +19,10 @@ function nesting(node: Node): string {
       return node.value;
     case "member":
       return `(${nesting(parts[0]!)}.${nesting(parts[2]!)})`;
-    case "repeated-type":
+    case "list-type":
+      return `[list ${nesting(parts[0]!)}]`;
+    case "group-type":
+      return nesting(parts[1]!);
     case "optional-type":
       return `[${parts[0]!.value} ${nesting(parts[1]!)}]`;
     case "lambda-type": {
@@ -63,16 +66,19 @@ describe("types", () => {
   it.each([
     ["Money", "Money"],
     ["Billing.Data.Invoice", "((Billing.Data).Invoice)"],
-    ["repeated Billing.Invoice", "[repeated (Billing.Invoice)]"],
-    ["optional repeated Money", "[optional [repeated Money]]"],
+    ["Billing.Invoice[]", "[list (Billing.Invoice)]"],
+    ["Money[][]", "[list [list Money]]"],
+    ["optional Money[]", "[optional [list Money]]"],
+    ["(optional Money)[]", "[list [optional Money]]"],
+    ["(Invoice) returns (bool)[]", "[list {Invoice => bool}]"],
     ["(Invoice) returns (bool)", "{Invoice => bool}"],
     ["() returns (timestamp)", "{ => timestamp}"],
     [
-      "repeated (Billing.Invoice, optional Money limit) returns (repeated Money)",
-      "[repeated {(Billing.Invoice), [optional Money] => [repeated Money]}]",
+      "(Billing.Invoice, optional Money limit) returns (Money[])",
+      "{(Billing.Invoice), [optional Money] => [list Money]}",
     ],
     ["(A) returns ((B) returns (C))", "{A => {B => C}}"],
-    ["repeatedly", "repeatedly"],
+    ["optionally", "optionally"],
   ])("nests %s", (source, expected) => {
     expect(typeOf(source)).toBe(expected);
   });

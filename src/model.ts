@@ -17,7 +17,7 @@ export interface Path {
 
 export type TypeExpression =
   | { kind: "named"; path: Path }
-  | { kind: "repeated"; of: TypeExpression }
+  | { kind: "list"; of: TypeExpression }
   | { kind: "optional"; of: TypeExpression }
   | { kind: "lambda"; inputs: TypeExpression[]; result: TypeExpression | null };
 

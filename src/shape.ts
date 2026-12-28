@@ -19,7 +19,7 @@ export class Shapes {
 
   type(type: TypeExpression, scope: Scope): string | null {
     switch (type.kind) {
-      case "repeated":
+      case "list":
       case "optional": {
         const inner = this.type(type.of, scope);
         return inner && `${type.kind} ${inner}`;
