@@ -162,6 +162,24 @@ describe("the full map", () => {
     expect(pass!.y).toBeLessThan(agent.y - NODE_RADIUS);
   });
 
+  it("puts a node after its longest chain of users", () => {
+    const { nodes: placed } = placeMap(nodes("D", "C", "B", "A"), [edge("A", "P", "B"), edge("A", "Q", "D"), edge("B", "P", "C"), edge("C", "P", "D")]);
+    expect([...placed].sort((a, b) => a.center.x - b.center.x).map((n) => n.id)).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("starts a loop at the node that comes first", () => {
+    const { nodes: placed } = placeMap(nodes("C", "B", "Api"), [edge("Api", "P", "B"), edge("B", "P", "C"), edge("C", "P", "B")]);
+    expect([...placed].sort((a, b) => a.center.x - b.center.x).map((n) => n.id)).toEqual(["Api", "B", "C"]);
+  });
+
+  // Each step has two ways, so there are 2 ** 100 chains. A visit to each chain does not end.
+  it("does not visit each chain", () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `N${i}`);
+    const steps = ids.slice(1).flatMap((to, i) => [edge(ids[i]!, "P", to), edge(ids[i]!, "Q", to)]);
+    const { nodes: placed } = placeMap(nodes(...ids), steps);
+    expect(new Set(placed.map((n) => n.center.x)).size).toBe(101);
+  });
+
   it("places systems that use each other", () => {
     const { nodes: placed } = placeMap(nodes("A", "B"), [
       { from: "A", entry: "P", to: "B" },

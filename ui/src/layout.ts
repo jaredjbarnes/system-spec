@@ -192,7 +192,7 @@ interface Segment {
 
 /** Puts each node to the right of the nodes that use it, with few crosses between the lines. */
 export function placeMap(nodes: readonly MapNode[], edges: readonly MapEdge[]): PlacedMap {
-  const columnOf = new Map(nodes.map((node) => [node.id, depth(node.id, edges, new Set())]));
+  const columnOf = columnsOf(nodes, edges);
   const columns: Slot[][] = Array.from({ length: Math.max(0, ...columnOf.values()) + 1 }, () => []);
   for (const node of nodes) columns[columnOf.get(node.id)!]!.push({ id: node.id, node });
 
@@ -340,11 +340,38 @@ export function arrangeCells(cells: readonly HiveCell[], entries: readonly strin
   return cells.map((cell) => (isConnected(cell) ? connected.shift()! : cell));
 }
 
-/** The longest chain of users. A chain that comes back to a node stops there. */
-function depth(id: string, edges: readonly MapEdge[], visited: ReadonlySet<string>): number {
-  const next = new Set(visited).add(id);
-  const users = edges.filter((edge) => edge.to === id && !next.has(edge.from));
-  return Math.max(0, ...users.map((edge) => 1 + depth(edge.from, edges, next)));
+/**
+ * The column of each node: the longest chain of users before it. It visits each edge one time, because
+ * the number of chains can be very large. An edge that closes a loop does not count.
+ */
+function columnsOf(nodes: readonly MapNode[], edges: readonly MapEdge[]): Map<string, number> {
+  const targets = new Map(nodes.map(({ id }) => [id, new Set<string>()]));
+  for (const { from, to } of edges) targets.get(from)!.add(to);
+  const used = new Set(edges.map((edge) => edge.to));
+
+  const open = new Set<string>();
+  const usersLast: string[] = [];
+  const visited = new Set<string>();
+  const visit = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    open.add(id);
+    for (const to of targets.get(id)!) {
+      if (open.has(to)) targets.get(id)!.delete(to);
+      else visit(to);
+    }
+    open.delete(id);
+    usersLast.push(id);
+  };
+  // A loop starts at the node that the other nodes use first.
+  for (const { id } of nodes) if (!used.has(id)) visit(id);
+  for (const { id } of nodes) visit(id);
+
+  const columns = new Map(nodes.map(({ id }) => [id, 0]));
+  for (const id of usersLast.reverse()) {
+    for (const to of targets.get(id)!) columns.set(to, Math.max(columns.get(to)!, columns.get(id)! + 1));
+  }
+  return columns;
 }
 
 // ─── One hive and its neighbors ─────────────────────────────
