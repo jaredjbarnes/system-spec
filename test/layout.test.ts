@@ -44,7 +44,7 @@ describe("honeycomb", () => {
   it.each([
     ["one row for a few actions", 5, 0, 4, 1],
     ["two rows for many actions", 10, 5, 5, 2],
-    ["two rows when the inside has space", 28, 24, 14, 2],
+    ["as many rows as the inside permits", 28, 24, 8, 4],
     ["one row when the inside is full", 7, 30, 6, 1],
   ])("uses %s", (_, actions, data, rings, rows) => {
     const cells = cellsOf(`system S { ${repeat(actions, (i) => `action A${i}();`)} ${repeat(data, (i) => `data D${i} {}`)} }`);

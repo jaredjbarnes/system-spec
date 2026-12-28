@@ -32,8 +32,6 @@ export function hexagon(center: Point, radius: number, top: "flat" | "pointy"): 
   }).join(" ");
 }
 
-/** The most rows of cells on each side. A long side goes into two rows, so the hive stays small. */
-const MAX_ROWS = 2;
 /** A smaller hive has one row, because more rows save almost nothing there. */
 const MIN_STACKED_RINGS = 4;
 
@@ -43,9 +41,9 @@ interface HiveSize {
 }
 
 /**
- * The size that a hive needs. The outer ring is the public side and the ports. The second row is in
- * the next ring. It is possible only if there is an empty ring between it and the cells inside, so
- * the arrows have space.
+ * The smallest size that a hive can have. The outer ring is the public side and the ports. A long
+ * side goes into more rows, and each row is one ring nearer to the center. An empty ring stays
+ * between the rows and the cells inside, so the arrows have space.
  */
 function sizeFor(cells: readonly HiveCell[]): HiveSize {
   const count = (side: Side) => cells.filter((cell) => cell.side === side).length;
@@ -62,7 +60,7 @@ function sizeFor(cells: readonly HiveCell[]): HiveSize {
   };
   // With fewer than two rings, the outer ring does not look like an edge.
   for (let rings = 2; ; rings++) {
-    for (let rows = 1; rows <= MAX_ROWS; rows++) if (fits({ rings, rows })) return { rings, rows };
+    for (let rows = 1; rows < rings; rows++) if (fits({ rings, rows })) return { rings, rows };
   }
 }
 
