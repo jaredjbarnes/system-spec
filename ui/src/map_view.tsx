@@ -1,11 +1,8 @@
 import { useMemo } from "react";
 import {
   type Address,
-  addressOf,
-  type HiveCell,
   type HiveLink,
   hiveCells,
-  isData,
   type MapEdge,
   mapEdges,
   mapNodes,
@@ -32,14 +29,14 @@ import {
   ringsFor,
   untangleNeighbors,
 } from "./layout";
-import type { MapPresenter } from "./map_presenter";
+import { type MapPresenter, neighborName } from "./map_presenter";
 
 interface ViewProps {
   names: NameTable;
   presenter: MapPresenter;
 }
 
-export function FullMapView({ names, presenter }: ViewProps) {
+export function FullMapView({ names, presenter, selected }: ViewProps & { selected: string | null }) {
   const { nodes, edges } = useMemo(() => placeMap(mapNodes(names), mapEdges(names)), [names]);
   const at = new Map(nodes.map((node) => [node.id, node]));
   const cellsOf = ({ symbol, entries }: PlacedNode) => arrangeCells(hiveCells(names, symbol), entries);
@@ -49,17 +46,18 @@ export function FullMapView({ names, presenter }: ViewProps) {
     return shift(comb.cells.find((place) => place.cell?.name === entry)!.center, comb.cellRadius);
   };
   return (
-    <Canvas camera={presenter.cameraAt([])} points={[...nodes.flatMap((node) => around(node.center, NODE_RADIUS + 36, NODE_RADIUS + 76)), ...edges.flatMap((edge) => edge.via)]} margin={16}>
+    <Canvas camera={presenter.cameraAt([])} points={[...nodes.flatMap((node) => around(node.center, NODE_RADIUS + 36, NODE_RADIUS + 76)), ...edges.flatMap((edge) => edge.via)]} margin={16} onEmptyClick={() => presenter.clearSelection()}>
       {edges.map((edge) => (
         <Line
           key={`${edge.from}.${edge.entry} ${edge.to}`}
+          isFocused={edge.from === selected || edge.to === selected}
           points={[entryPoint(edge), ...edge.via, shift(at.get(edge.to)!.center, -NODE_RADIUS - 16)]}
         />
       ))}
       {nodes.map((node) => {
         const { id, symbol, center } = node;
         return (
-        <Door key={id} label={symbol.name} tag={tagOf(symbol)} center={center} radius={NODE_RADIUS} onOpen={() => presenter.open([id])}>
+        <Door key={id} label={symbol.name} tag={tagOf(symbol)} center={center} radius={NODE_RADIUS} isSelected={id === selected} onClick={() => presenter.click(id)}>
           <HiveView names={names} owner={symbol} cells={cellsOf(node)} center={center} radius={NODE_RADIUS} />
         </Door>
         );
@@ -80,16 +78,11 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
   const places = placeNeighbors(neighbors, radius);
   const reach = radius + FOCUS_CELL_RADIUS;
 
-  const onCell = (cell: HiveCell) => {
-    if (cell.inner != null) presenter.open([...address, cell.name]);
-    else if (isData(cell.symbol)) presenter.open(addressOf(cell.symbol));
-    else presenter.select(cell.name);
-  };
-
   const neighbor = (side: "left" | "right", item: Neighbor) => {
-    const place = places.get(`${side}:${item.id}`)!;
+    const name = neighborName(side, item.id);
+    const place = places.get(name)!;
     return (
-      <Door key={`${side}:${item.id}`} label={item.label} tag={tagOf(item.symbol)} center={place} radius={NEIGHBOR_RADIUS} onOpen={() => presenter.open(item.address)}>
+      <Door key={name} label={item.label} tag={tagOf(item.symbol)} center={place} radius={NEIGHBOR_RADIUS} isSelected={name === selected} onClick={() => presenter.click(name)}>
         {item.symbol.kind === "port" ? (
           <polygon className="cell cell-port" points={hexagon(place, NEIGHBOR_RADIUS * 0.6, "flat")} />
         ) : (
@@ -100,14 +93,15 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
   };
 
   return (
-    <Canvas camera={presenter.cameraAt(address)} points={[...around(center, reach), ...[...places.values()].flatMap((place) => around(place, NEIGHBOR_RADIUS + 24, NEIGHBOR_RADIUS + 52))]} margin={16}>
+    <Canvas camera={presenter.cameraAt(address)} points={[...around(center, reach), ...[...places.values()].flatMap((place) => around(place, NEIGHBOR_RADIUS + 24, NEIGHBOR_RADIUS + 52))]} margin={16} onEmptyClick={() => presenter.clearSelection()}>
       {neighbors.left.map((item) => (
-        <Line key={item.id} points={[shift(places.get(`left:${item.id}`)!, NEIGHBOR_RADIUS + 12), { x: -reach, y: 0 }]} />
+        <Line key={item.id} isFocused={selected === neighborName("left", item.id)} points={[shift(places.get(`left:${item.id}`)!, NEIGHBOR_RADIUS + 12), { x: -reach, y: 0 }]} />
       ))}
       {neighbors.right.flatMap((item) =>
         item.cells.map((cell) => (
           <Line
             key={`${item.id} ${cell}`}
+            isFocused={selected === cell || selected === neighborName("right", item.id)}
             points={[
               shift(cellAt.get(cell) ?? { x: radius, y: 0 }, FOCUS_CELL_RADIUS),
               shift(places.get(`right:${item.id}`)!, -NEIGHBOR_RADIUS - 12),
@@ -123,7 +117,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
         radius={radius}
         handlers={{
           selected,
-          onCell,
+          onClick: (name) => presenter.click(name),
         }}
       />
       {links.map(({ from, to, kind }) => (
@@ -148,26 +142,28 @@ function shift(point: Point, x: number): Point {
   return { x: point.x + x, y: point.y };
 }
 
-/** A hexagon that opens a different place. */
+/** A hexagon for a different place. The first click selects it, and the second click opens it. */
 function Door(props: {
   label: string;
   tag: string;
   center: Point;
   radius: number;
-  onOpen(): void;
+  isSelected: boolean;
+  onClick(): void;
   children: React.ReactNode;
 }) {
-  const { label, tag, center, radius, onOpen, children } = props;
+  const { label, tag, center, radius, isSelected, onClick, children } = props;
   const labelOffset = (LABEL_OFFSET * radius) / NODE_RADIUS + 6;
   return (
     // biome-ignore lint/a11y/useSemanticElements: an SVG group cannot be a button element.
     <g
       role="button"
       tabIndex={0}
-      aria-label={`Open ${label}`}
-      className="is-active"
-      onClick={onOpen}
-      onKeyDown={(event) => event.key === "Enter" && onOpen()}
+      aria-label={`${tag} ${label}`}
+      aria-pressed={isSelected}
+      className={`is-active${isSelected ? " is-selected" : ""}`}
+      onClick={onClick}
+      onKeyDown={(event) => event.key === "Enter" && onClick()}
     >
       {children}
       <text className="door-label" textAnchor="middle" x={center.x} y={center.y + radius + labelOffset}>

@@ -192,13 +192,14 @@ The server accepts connections only from your computer. It reads the
 - Each place keeps its zoom. When you go back, you see the same part of it.
 - **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
-- Click a system to go into it. Click a cell to see its text and its adapters.
-- Click data to see its fields, the data around it and its states. The arrows are the actions that
+- Click a tile to focus it. The map shows all its arrows, and the panel shows its text and its adapters.
+- Click it again to go into it. A click on an empty part of the map ends the focus.
+- Go into data to see its fields, the data around it and its states. The arrows are the actions that
   move it from one state to the next. A dashed red arrow is a failure.
 - The map can change the order of the connected ports, so fewer lines cross.
 - An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
 - The map does not draw the lines from embedded systems to the ports, or from actions to the things
-  that they use. Select a cell to see its lines, or select **Show all arrows**.
+  that they use. Click a tile to see its lines, or select **Show all arrows**.
 
 ## The grammar
 

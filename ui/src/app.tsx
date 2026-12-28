@@ -45,7 +45,7 @@ export function App({ files, map, editor }: AppProps) {
           </VBody>
           {isReady && (
             <SidePanel files={files} editor={editor} names={screen.names} problems={screen.problems}>
-              {screen.details && <DetailsView details={screen.details} />}
+              {screen.details && <DetailsView details={screen.details} canOpen={screen.canOpen} />}
             </SidePanel>
           )}
         </HBody>
@@ -57,7 +57,7 @@ export function App({ files, map, editor }: AppProps) {
 /** The drawing of one place: the full map, a system, or data. */
 function Place(props: { names: NameTable; presenter: MapPresenter; address: Address; selected: string | null; links: HiveLink[] }) {
   const symbol = symbolAt(props.names, props.address);
-  if (symbol == null) return <FullMapView names={props.names} presenter={props.presenter} />;
+  if (symbol == null) return <FullMapView {...props} />;
   if (isData(symbol)) return <DataView {...props} data={symbol} />;
   return <SystemView {...props} />;
 }
@@ -74,12 +74,13 @@ function Breadcrumb({ address, presenter }: { address: Address; presenter: MapPr
   ));
 }
 
-function DetailsView({ details }: { details: Details }) {
+function DetailsView({ details, canOpen }: { details: Details; canOpen: boolean }) {
   return (
     <VStack gap="12px">
       <VStack gap="2px">
         <Caption>{details.kind}</Caption>
         <Title size="sm">{details.name}</Title>
+        {canOpen && <Caption>Click the tile again to open it.</Caption>}
       </VStack>
       {details.doc !== "" && <BodyText>{details.doc}</BodyText>}
       {details.exits.length > 0 && <Caption>This call can fail</Caption>}

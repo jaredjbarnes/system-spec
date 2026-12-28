@@ -10,7 +10,7 @@ const MIN_CELL_RADIUS = 1.5;
 
 export interface CellHandlers {
   selected: string | null;
-  onCell(cell: HiveCell): void;
+  onClick(name: string): void;
 }
 
 /** Draws a system, agent or API. An embedded system in a cell is drawn in the same way. */
@@ -75,8 +75,9 @@ function CellView(props: {
       tabIndex={0}
       aria-label={`${cell.kind} ${cell.name}`}
       className={`is-active${handlers.selected === cell.name ? " is-selected" : ""}`}
-      onClick={() => handlers.onCell(cell)}
-      onKeyDown={(event) => event.key === "Enter" && handlers.onCell(cell)}
+      aria-pressed={handlers.selected === cell.name}
+      onClick={() => handlers.onClick(cell.name)}
+      onKeyDown={(event) => event.key === "Enter" && handlers.onClick(cell.name)}
     >
       <title>{`${cell.kind} ${cell.name}`}</title>
       {body}

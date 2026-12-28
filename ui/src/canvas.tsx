@@ -17,7 +17,7 @@ export function useCloseness(): number {
 }
 
 /** A smooth line through the points, from left to right. */
-export function Line({ points }: { points: Point[] }) {
+export function Line({ points, isFocused = false }: { points: Point[]; isFocused?: boolean }) {
   const [start, ...rest] = points;
   let previous = start!;
   let path = `M${previous.x},${previous.y}`;
@@ -26,7 +26,7 @@ export function Line({ points }: { points: Point[] }) {
     path += ` C${previous.x + bend},${previous.y} ${point.x - bend},${point.y} ${point.x},${point.y}`;
     previous = point;
   }
-  return <path className="line" markerEnd="url(#arrow)" d={path} />;
+  return <path className={`line${isFocused ? " is-focused" : ""}`} markerEnd={`url(#arrow${isFocused ? "-focus" : ""})`} d={path} />;
 }
 
 /** The corners of the space that an item uses. The names are below the items, so `below` can be larger. */
@@ -38,8 +38,8 @@ export function around({ x, y }: Point, size: number, below = size): Point[] {
 }
 
 /** Scales the drawing to the space that is available. A person can zoom and move it. */
-export function Canvas(props: { camera: Camera; points: Point[]; margin: number; children: React.ReactNode }) {
-  const { camera, points, margin, children } = props;
+export function Canvas(props: { camera: Camera; points: Point[]; margin: number; onEmptyClick?(): void; children: React.ReactNode }) {
+  const { camera, points, margin, onEmptyClick, children } = props;
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
   const left = Math.min(...xs) - margin;
@@ -108,7 +108,10 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
   };
   // A click on a cell opens or selects it. Only a click on empty space is for the map.
   const onClick = (event: React.MouseEvent) => {
-    if ((event.target as Element).closest('[role="button"]') == null) setScrollZooms(true);
+    if ((event.target as Element).closest('[role="button"]') == null) {
+      setScrollZooms(true);
+      onEmptyClick?.();
+    }
   };
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -144,7 +147,7 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
         onKeyDown={onKeyDown}
       >
         <defs>
-          {["arrow", "arrow-wire", "arrow-reaction", "arrow-use"].map((id) => (
+          {["arrow", "arrow-wire", "arrow-reaction", "arrow-use", "arrow-focus"].map((id) => (
             <marker key={id} id={id} className={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M0,0 L10,5 L0,10 z" />
             </marker>

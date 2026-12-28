@@ -38,6 +38,8 @@ html, body, #root { height: 100%; margin: 0; }
 .is-active { cursor: pointer; outline: none; }
 .is-active:hover > .cell, .is-active:focus-visible > .cell { filter: brightness(1.2); }
 .is-active:hover .outline, .is-active:focus-visible .outline { stroke-width: 3.5; }
+.is-selected > .outline, .is-selected > g > .outline { stroke: #fff; stroke-width: 4; }
+.line.is-focused { stroke: #fff; }
 .is-selected > .cell { stroke: #fff; stroke-width: 3; }
 
 .cell-label { fill: #fff; font-family: var(--spec-mono); font-weight: 600; pointer-events: none; }
@@ -50,6 +52,8 @@ html, body, #root { height: 100%; margin: 0; }
 .line-use { stroke: #8fc0ff; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }
+.arrow-focus path { fill: #fff; }
+.arrow-use path { fill: #8fc0ff; }
 .arrow-wire path { fill: #ffb27a; }
 .arrow-reaction path { fill: #c9a5ff; }
 

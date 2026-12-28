@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Address } from "../src/map";
 import { EditorPresenter } from "../ui/src/editor_presenter";
-import { MapPresenter, type Screen } from "../ui/src/map_presenter";
+import { MapPresenter, neighborName, type Screen } from "../ui/src/map_presenter";
 import { SpecFiles, unsavedFiles } from "../ui/src/spec_files";
 import { InMemoryPlace, InMemorySource } from "./fakes";
 
@@ -241,4 +241,34 @@ it("draws the arrows into the system, and the other arrows only for the selected
   expect(arrows()).toEqual(all);
   map.open([A, "b"]);
   expect(ready(map).arrows.hasMore).toBe(false);
+});
+
+it("selects a tile with the first click, and opens it with the second", async () => {
+  const { map, place } = await opened([A]);
+  map.click("b");
+  expect(ready(map)).toMatchObject({ address: [A], selected: "b", canOpen: true });
+  map.click("D");
+  expect(ready(map)).toMatchObject({ address: [A], selected: "D" });
+  map.click("D");
+  expect(ready(map)).toMatchObject({ address: [A, "D"], selected: null });
+  place.back();
+  map.click("Go");
+  map.click("Go");
+  expect(ready(map)).toMatchObject({ address: [A], selected: "Go", canOpen: false });
+  map.clearSelection();
+  expect(ready(map).selected).toBeNull();
+});
+
+it("uses the same clicks on the full map, and for the systems beside a system", async () => {
+  const { map } = await opened();
+  map.click(A);
+  expect(ready(map)).toMatchObject({ address: [], selected: A, details: null });
+  map.click(A);
+  map.open([A, "b"]);
+  const parent = neighborName("left", "parent");
+  map.click(parent);
+  expect(ready(map)).toMatchObject({ address: [A, "b"], selected: parent, canOpen: true });
+  expect(ready(map).details?.name).toBe("A");
+  map.click(parent);
+  expect(ready(map).address).toEqual([A]);
 });

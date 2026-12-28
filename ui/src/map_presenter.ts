@@ -1,7 +1,7 @@
 import { type IBroadcast, type ISubscription, Signal } from "@j13b/state";
 import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
-import { type Address, addressOf, hiveCells, hiveLinks, levelsOf, renamedAddress, symbolAt } from "../../src/map";
+import { type Address, addressOf, hiveCells, hiveLinks, isData, levelsOf, mapNodes, neighborsOf, renamedAddress, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
 import { type Arrows, arrowsOf } from "./arrows";
 import { Camera } from "./camera";
@@ -26,10 +26,39 @@ export type Screen =
       problems: Problem[];
       address: Address;
       selected: string | null;
+      /** True if one more click on the selected tile opens it. */
+      canOpen: boolean;
       arrows: Arrows;
       showsAllArrows: boolean;
       details: Details | null;
     };
+
+/** Something that a person can click on the map. */
+interface Tile {
+  name: string;
+  symbol: DeclaredSymbol;
+  /** The place that it opens, or null when it has no place of its own. */
+  opens: Address | null;
+}
+
+/** The name of a tile beside the hive. The same system can be on the two sides. */
+export function neighborName(side: "left" | "right", id: string): string {
+  return `${side}:${id}`;
+}
+
+function tilesOf(names: Workspace["names"], address: Address, owner: DeclaredSymbol | null): Tile[] {
+  if (owner == null) return mapNodes(names).map(({ id, symbol }) => ({ name: id, symbol, opens: [id] }));
+  if (isData(owner)) return [];
+  const cells = hiveCells(names, owner).map(({ name, symbol, inner }) => ({
+    name,
+    symbol,
+    opens: inner != null ? [...address, name] : isData(symbol) ? addressOf(symbol) : null,
+  }));
+  const { left, right } = neighborsOf(names, address);
+  const beside = (side: "left" | "right", items: typeof left) =>
+    items.map(({ id, symbol, address: opens }) => ({ name: neighborName(side, id), symbol, opens }));
+  return [...cells, ...beside("left", left), ...beside("right", right)];
+}
 
 /** A position in the text of a file. */
 export interface TextPlace {
@@ -57,8 +86,8 @@ export class MapPresenter {
   private _address: Address;
   private _selected: string | null = null;
   private _showsAllArrows = false;
-  /** The cells at the last drawing. They find a selected cell again after a person renames it. */
-  private _cellNames: string[] = [];
+  /** The tiles at the last drawing. They find a selected tile again after a person renames it. */
+  private _tiles: Tile[] = [];
   /** The current place, and the address of the declaration in it. They find it again after a new name. */
   private _known: { place: KnownAddress; declaration: KnownAddress } | null = null;
   private _hasFocus = false;
@@ -98,8 +127,19 @@ export class MapPresenter {
     this._move(address);
   }
 
-  select(cell: string | null): void {
-    this._selected = cell;
+  /** The first click on a tile selects it. A click on the selected tile opens it. */
+  click(name: string): void {
+    const opens = this._selected === name ? this._tiles.find((tile) => tile.name === name)?.opens : null;
+    if (opens != null) this.open(opens);
+    else if (this._selected !== name) this.select(name);
+  }
+
+  clearSelection(): void {
+    if (this._selected != null) this.select(null);
+  }
+
+  select(name: string | null): void {
+    this._selected = name;
     this._show();
     this._sendFocus();
   }
@@ -141,7 +181,7 @@ export class MapPresenter {
     this._address = address;
     this._known = null;
     this._selected = null;
-    this._cellNames = [];
+    this._tiles = [];
     this._show();
     this._sendFocus();
   }
@@ -151,23 +191,26 @@ export class MapPresenter {
     const { names, problems } = this._workspace;
     const address = this._find(names);
     const owner = symbolAt(names, address);
-    const cells = owner == null ? [] : hiveCells(names, owner);
-    const cellNames = cells.map((c) => c.name);
-    if (this._selected != null && !cellNames.includes(this._selected) && cells.length === this._cellNames.length) {
-      this._selected = cellNames[this._cellNames.indexOf(this._selected)] ?? this._selected;
+    const tiles = tilesOf(names, address, owner);
+    let selected = tiles.find((tile) => tile.name === this._selected);
+    if (this._selected != null && selected == null && tiles.length === this._tiles.length) {
+      selected = tiles[this._tiles.findIndex((tile) => tile.name === this._selected)];
+      this._selected = selected?.name ?? this._selected;
     }
-    this._cellNames = cellNames;
-    const cell = cells.find((c) => c.name === this._selected);
-    this._shown = cell?.symbol ?? owner;
+    this._tiles = tiles;
+    this._shown = selected?.symbol ?? owner;
+    const cells = owner == null ? [] : hiveCells(names, owner);
     this._screen.set({
       kind: "ready",
       names,
       problems,
       address,
-      selected: cell?.name ?? null,
-      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), cells, cell?.name ?? null, this._showsAllArrows),
+      selected: selected?.name ?? null,
+      canOpen: selected?.opens != null,
+      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), cells, selected?.name ?? null, this._showsAllArrows),
       showsAllArrows: this._showsAllArrows,
-      details: this._shown && detailsOf(names, this._sources, this._shown),
+      // On the full map the details would move the map, and the next click would not hit the same tile.
+      details: owner == null || this._shown == null ? null : detailsOf(names, this._sources, this._shown),
     });
   }
 
