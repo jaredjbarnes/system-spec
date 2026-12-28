@@ -26,10 +26,10 @@ export interface HiveLink {
   to: string;
   /**
    * `use` goes from an action to a port or an action that it calls. `change` and `read` go from an
-   * action to a name in its contract. `expose` goes from an embedded system to a part that the parent
+   * action to a name in its contract. `send` goes from an action to an event. `expose` goes from an embedded system to a part that the parent
    * makes public.
    */
-  kind: "wire" | "reaction" | "use" | "change" | "read" | "expose";
+  kind: "wire" | "reaction" | "use" | "change" | "read" | "send" | "expose";
 }
 
 export interface MapNode {
@@ -188,6 +188,7 @@ export function hiveLinks(names: NameTable, owner: DeclaredSymbol): HiveLink[] {
     const { changes, reads } = mentionsOf(declaration.contract, declaration.signature);
     for (const to of changes) links.push({ from: name, to, kind: "change" });
     for (const to of reads) links.push({ from: name, to, kind: "read" });
+    for (const { segments } of declaration.contract.sends) links.push({ from: name, to: segments[0]!.text, kind: "send" });
   }
   for (const { segments } of owner.declaration.exposures) {
     if (segments.length > 1) links.push({ from: segments[0]!.text, to: segments.at(-1)!.text, kind: "expose" });

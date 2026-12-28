@@ -242,6 +242,7 @@ function readContract(node: Node): Contract {
       }),
     progress: clauses.filter((clause) => clause.name === "during").map(readPromise),
     uses: clauses.filter((clause) => clause.name === "uses").map((clause) => readPath(part(clause, 1))),
+    sends: clauses.filter((clause) => clause.name === "sends").map((clause) => readPath(part(clause, 1))),
   };
 }
 

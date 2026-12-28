@@ -35,6 +35,7 @@ an editor changes the text.
 | `expose` | Puts a part of an embedded system on the public side. |
 | `const` | A value with a name. |
 | `setting` | A value that an assembly, or the parent of an embedded system, can change. |
+| `sends` | In an action: an event that it can send. |
 | `uses` | In an action: a port or an action that it can call. In an adapter: the system that it calls. |
 | `agent` | Instructions, and the tools that a model can use. |
 | `tool` | A port that is one call, for an agent. An adapter fulfills it. |
@@ -116,7 +117,8 @@ an editor changes the text.
     parent can change it too, with a value, a `const` or a setting of its own.
 45. `uses Payments.Charge;` in an action is a list with no order. The language does not show the steps
     of an action. Click an action on the map to see lines to the things that it uses.
-46. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
+46. `sends InvoicePaid;` in an action names an event of its own system. It also has no order.
+47. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
 
 ## The draft
 
@@ -202,7 +204,7 @@ The server accepts connections only from your computer. It reads the
   - Teal: an action changes a signal or data. If the line has dots, the action only reads it. This
     comes from the contract of the action.
   - Orange: a thing fills a port of an embedded system.
-  - Purple: an event starts an action.
+  - Purple: an action sends an event. If the line has dashes, an event starts an action.
   - Yellow: the parent makes a part of an embedded system public.
 
 ## The grammar

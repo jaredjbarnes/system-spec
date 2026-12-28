@@ -45,7 +45,11 @@ system Cart {
 
 /// Makes the invoice for a cart.
 system Checkout {
-  action Submit(CustomerId customer) returns (InvoiceId) fails (EmptyCart);
+  action Submit(CustomerId customer) returns (InvoiceId) fails (EmptyCart) {
+    uses CartContents;
+    uses Invoicing.Issue;
+    sends Completed;
+  }
   event Completed { CustomerId customer; InvoiceId invoice; }
 
   port CartContents(CustomerId customer) returns (repeated Item);

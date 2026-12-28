@@ -239,3 +239,11 @@ it("gives one arrow when one part fills two ports", () => {
     system A { port One(); port Two(); } system B { action Go(); action Stop(); }`]]));
   expect(hiveLinks(inner, symbolAt(inner, ["a.system:S"])!)).toEqual([{ from: "a", to: "b", kind: "wire" }]);
 });
+
+it("links an event to the action that sends it and the action that it starts", () => {
+  const { names: inner } = open(new Map([["a.system", `system S { event Done {} action Go() { sends Done; } action Next(); on Done do Next; }`]]));
+  expect(hiveLinks(inner, symbolAt(inner, ["a.system:S"])!)).toEqual([
+    { from: "Done", to: "Next", kind: "reaction" },
+    { from: "Go", to: "Done", kind: "send" },
+  ]);
+});

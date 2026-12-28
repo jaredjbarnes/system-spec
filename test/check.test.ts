@@ -461,3 +461,21 @@ describe("the things that an action uses", () => {
     ["wrong-contract", "system S { port Now(); port In() { uses ^Now; } }"],
   ])("report %s in %s", (code, marked) => expectProblem(code, marked));
 });
+
+describe("the events that an action sends", () => {
+  const go = (sends: string) => `system C { event Far {} } system S { event Done {} data D {} embed C c;
+    port In { event Came {} } action Go() { ${sends} } }`;
+
+  it("are events of its own system", () => {
+    expect(found({ "a.system": go("sends Done;") })).toEqual([]);
+  });
+
+  it.each([
+    ["unknown-name", go("sends ^Lost;")],
+    ["wrong-kind", go("sends ^D;")],
+    ["wrong-kind", go("sends ^c.Far;")],
+    ["wrong-kind", go("sends ^In.Came;")],
+    ["duplicate-name", go("sends Done; sends ^Done;")],
+    ["wrong-contract", "system S { event Done {} port In() { sends ^Done; } }"],
+  ])("report %s in %s", (code, marked) => expectProblem(code, marked));
+});

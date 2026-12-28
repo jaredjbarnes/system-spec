@@ -326,6 +326,7 @@ class FileChecker {
       if (when != null) this._conditions.check(when, before);
     }
     this._checkUses(call, contract.uses);
+    this._checkSends(call, contract.sends);
   }
 
   private _checkUses(call: DeclaredSymbol, uses: Path[]): void {
@@ -342,6 +343,22 @@ class FileChecker {
       if (!isPart) this._report("wrong-kind", path.span, `${used.fullName} is not a part of this system. Use a port.`);
       if (seen.has(used)) this._report("duplicate-name", path.span, `${used.fullName} is already in this contract.`);
       seen.add(used);
+    }
+  }
+
+  private _checkSends(call: DeclaredSymbol, sends: Path[]): void {
+    const { scope } = call;
+    const seen = new Set<Symbol>();
+    for (const path of sends) {
+      if (call.kind !== "action" || scope.kind !== "system") {
+        this._report("wrong-contract", path.span, "Only an action of a system can say what it sends.");
+        continue;
+      }
+      const event = this._expect(path, scope, ["event"]);
+      if (event.kind !== "event") continue;
+      if (event.scope !== scope) this._report("wrong-kind", path.span, `${event.fullName} is an event of a different system or port. An action sends only the events of its own system.`);
+      if (seen.has(event)) this._report("duplicate-name", path.span, `${event.fullName} is already in this contract.`);
+      seen.add(event);
     }
   }
 

@@ -73,6 +73,8 @@ export interface Contract {
   progress: Promise[];
   /** The ports and actions that an action can call. The order has no meaning. */
   uses: Path[];
+  /** The events that an action can send. */
+  sends: Path[];
 }
 
 export interface Wire {

@@ -115,6 +115,7 @@ const ARROW_LEGEND = [
   ["use", "action uses it"],
   ["change", "action changes it"],
   ["read", "action reads it"],
+  ["send", "action sends it"],
   ["wire", "fills a port"],
   ["reaction", "event starts an action"],
   ["expose", "made public from a part"],

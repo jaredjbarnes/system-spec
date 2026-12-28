@@ -191,14 +191,14 @@ table.combos .no { border: 1px dashed var(--rule); color: var(--muted); }
   <div class="head">
     <div class="eyebrow">Language design</div>
     <h1>Invariants and contracts</h1>
-    <p>Data must say which values can exist together. An action must say which input gives which failure. This page explains the words for these rules. <code>state</code> and <code>invariant</code> are for data. <code>fails</code>, <code>refuse</code>, <code>ensure</code>, <code>when</code>, <code>during</code> and <code>uses</code> are for actions. <code>starts</code> is for signals. Together they give a state machine that no person has to draw.</p>
+    <p>Data must say which values can exist together. An action must say which input gives which failure. This page explains the words for these rules. <code>state</code> and <code>invariant</code> are for data. <code>fails</code>, <code>refuse</code>, <code>ensure</code>, <code>when</code>, <code>during</code>, <code>uses</code> and <code>sends</code> are for actions. <code>starts</code> is for signals. Together they give a state machine that no person has to draw.</p>
   </div>
   <div class="cells">
     <div class="cell"><span class="k">Status</span><span class="v">Approved and built</span></div>
     <div class="cell"><span class="k">Repository</span><span class="v">system-spec</span></div>
     <div class="cell"><span class="k">Module</span><span class="v">src/grammars, src/check.ts</span></div>
     <div class="cell"><span class="k">Detail level</span><span class="v">Syntax and meaning</span></div>
-    <div class="cell"><span class="k">Revision</span><span class="v">4 · 2026-12-28</span></div>
+    <div class="cell"><span class="k">Revision</span><span class="v">5 · 2026-12-28</span></div>
   </div>
   <div class="cell" style="border-right:0;border-bottom:0;padding:10px 12px">
     <div class="legend"><span>Marks:</span><span class="mark new">new</span><span class="mark changed">changed</span><span>No mark means no change.</span></div>
@@ -240,7 +240,7 @@ stateDiagram-v2
 <section id="rules">
   <div class="eyebrow">The contracts</div>
   <h2>One contract for data, one for actions, and the state of a system</h2>
-  <p class="lede">The data contract says what can exist. The action contract says what a call does with it. Signals hold the state of the system itself. All of them use the same conditions. The marks show what is new in revision 4.</p>
+  <p class="lede">The data contract says what can exist. The action contract says what a call does with it. Signals hold the state of the system itself. All of them use the same conditions. The marks show what is new since revision 3.</p>
 
   <article class="service" id="c1">
     <header>
@@ -303,8 +303,8 @@ flowchart LR
   <article class="service" id="c2">
     <header>
       <span class="code">C2 · action · <span class="mark changed">changed</span></span>
-      <h3>fails, refuse, ensure and uses</h3>
-      <p><code>fails</code> lists the failures. <code>refuse</code> says which input gives which failure. <code>ensure</code> says what is true after the call. <code>uses</code> lists what the action can call.</p>
+      <h3>fails, refuse, ensure, uses and sends</h3>
+      <p><code>fails</code> lists the failures. <code>refuse</code> says which input gives which failure. <code>ensure</code> says what is true after the call. <code>uses</code> lists what the action can call. <code>sends</code> lists its events.</p>
     </header>
     <div class="part">
       <div class="partlabel"><span class="n">1</span><h4>Syntax</h4></div>
@@ -321,6 +321,7 @@ flowchart LR
 
   <b>uses</b> Payments.Charge;                      <i>// new: what it can call</i>
   <b>uses</b> InvoiceStore.Save;
+  <b>sends</b> InvoicePaid;                        <i>// new: the events that it can send</i>
 }
 
 <i>// A failure is usual data, with fields.</i>
@@ -340,7 +341,8 @@ data Declined { string reason; }</code></pre>
         <li>A failure with no <code>refuse</code> line depends on something outside the input. Here, <code>Declined</code> comes from the <code>Payments</code> port.</li>
         <li><span class="mark new">new</span> An <code>ensure</code> can have a <code>when</code>. The promise is then for some calls only. The <code>when</code> reads the values before the call.</li>
         <li><span class="mark new">new</span> If no <code>ensure</code> applies, the action does not change that data.</li>
-        <li><span class="mark new">new</span> <code>uses</code> is a list with no order. The contract does not show the steps of an action.</li>
+        <li><span class="mark new">new</span> <code>uses</code> and <code>sends</code> are lists with no order. The contract does not show the steps of an action.</li>
+        <li><span class="mark new">new</span> An action sends only the events of its own system. A refusal sends no event.</li>
         <li>The code can return a failure or throw it. The definition does not choose.</li>
         <li>A problem that is not in <code>fails</code> is a defect or a broken system, such as a lost database connection.</li>
         <li>An action with no block keeps its form: <code>action FindInvoices(…) returns (…);</code>.</li>
@@ -368,7 +370,7 @@ flowchart TD
     </div>
     <div class="part">
       <div class="partlabel"><span class="n">4</span><h4>Contracts on ports</h4></div>
-      <p>An action in a port can have the same block. Then the port says what each adapter must obey. Only an action of a system can have <code>uses</code>. The real adapter and the test adapter get the same rules.</p>
+      <p>An action in a port can have the same block. Then the port says what each adapter must obey. Only an action of a system can have <code>uses</code> and <code>sends</code>. The real adapter and the test adapter get the same rules.</p>
       <pre class="code"><code>port InvoiceStore {
   action Find(InvoiceId id) returns (optional Invoice);
   action Save(Invoice invoice) {
@@ -498,6 +500,8 @@ flowchart LR
       <tr><td>Two states do not overlap</td><td>only for enums, <code>present</code> and <code>missing</code></td><td>other conditions</td></tr>
       <tr><td>An action makes each state</td><td>yes, as a warning</td><td></td></tr>
       <tr><td>A <code>uses</code> name is a port or an action that the system can call</td><td>yes</td><td></td></tr>
+      <tr><td>A <code>sends</code> name is an event of the same system</td><td>yes</td><td></td></tr>
+      <tr><td>The action sends only the events in its <code>sends</code> lines</td><td></td><td>yes</td></tr>
       <tr><td>The action calls only the things in its <code>uses</code> lines</td><td></td><td>yes</td></tr>
       <tr><td>A first value has the type of its signal</td><td>yes</td><td></td></tr>
       <tr><td>The condition gives the failure</td><td></td><td>yes</td></tr>
@@ -566,8 +570,8 @@ flowchart LR
         <dt>Reason</dt><dd>A system has state that is not stored data, such as a printer that is busy.</dd>
       </dl>
       <dl class="decision">
-        <dt>Decision 11 <span class="mark new">new</span></dt><dd><b><code>uses</code> lists what an action can call, with no order.</b></dd>
-        <dt>Reason</dt><dd>The map can show which ports an action needs.</dd>
+        <dt>Decision 11 <span class="mark new">new</span></dt><dd><b><code>uses</code> lists what an action can call, and <code>sends</code> lists its events, with no order.</b></dd>
+        <dt>Reason</dt><dd>The map can show which ports an action needs, and where each event comes from.</dd>
         <dt>Rejected</dt><dd>The steps of the action. The definition would then become a programming language.</dd>
       </dl>
     </div>
@@ -625,7 +629,7 @@ implies-condition = condition + gap + "implies" + gap + condition    <i># infix<
         <li>Calculate the state machine in a pure function.</li>
         <li>Show the state machine when a person clicks the data on the map.</li>
         <li>Show the refusal flow when a person clicks an action.</li>
-        <li>Add <code>when</code>, <code>during</code>, <code>starts</code> and <code>uses</code>, and draw the state machine of an enum in a signal.</li>
+        <li>Add <code>when</code>, <code>during</code>, <code>starts</code>, <code>uses</code> and <code>sends</code>, and draw the state machine of an enum in a signal.</li>
       </ol>
     </div>
 

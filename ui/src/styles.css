@@ -52,6 +52,7 @@ html, body, #root { height: 100%; margin: 0; }
 .line-use { stroke: #8fc0ff; }
 .line-change { stroke: #5fd9cb; }
 .line-read { stroke: #5fd9cb; stroke-dasharray: 2 5; }
+.line-send { stroke: #c9a5ff; }
 .line-expose { stroke: #e8d48a; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }
@@ -61,7 +62,7 @@ html, body, #root { height: 100%; margin: 0; }
 .arrow-change path, .arrow-read path { fill: #5fd9cb; }
 .arrow-expose path { fill: #e8d48a; }
 .arrow-wire path { fill: #ffb27a; }
-.arrow-reaction path { fill: #c9a5ff; }
+.arrow-reaction path, .arrow-send path { fill: #c9a5ff; }
 
 .legend { position: absolute; left: 16px; bottom: 12px; flex-wrap: wrap; }
 .source { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: #0f1320; color: #d5dcef; font: 12px/1.6 var(--spec-mono); }
