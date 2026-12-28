@@ -52,12 +52,14 @@ function movesOfAction(conditions: Conditions, action: DeclaredSymbol, data: Dec
 
   const changesOf = ({ condition, when }: Promise, terms: Terms, failure: string | null): Change[] =>
     conjuncts(condition)
-      .map((c) => conditions.kindTest(c, terms))
+      .map((c) => conditions.kindTest(c, terms) ?? copied(conditions, c, terms))
       .filter((test) => test != null && test.data === data && isWholeData(test, terms))
       .map((test) => ({ test: test!, when, failure }));
-  const during = contract.progress.flatMap((promise) => changesOf(promise, before, null));
-  const after = contract.guarantees.flatMap((promise) =>
-    changesOf(promise, termsOfCall(action, promise.after == null), promise.after?.segments.at(-1)!.text ?? null),
+  const during = exact(contract.progress.flatMap((promise) => changesOf(promise, before, null)));
+  const after = exact(
+    contract.guarantees.flatMap((promise) =>
+      changesOf(promise, termsOfCall(action, promise.after == null), promise.after?.segments.at(-1)!.text ?? null),
+    ),
   );
 
   // A call that finds stored data by an input changes that data. If not, the result is new data.
@@ -73,6 +75,25 @@ function movesOfAction(conditions: Conditions, action: DeclaredSymbol, data: Dec
     });
   });
   return moves.filter((move, i) => i === moves.findIndex((m) => sameMove(m, move)));
+}
+
+/** Reads `door == next`. The new value comes from a different place, so it can be in each state. */
+function copied(conditions: Conditions, condition: Condition, terms: Terms): KindTest | null {
+  if (condition.kind !== "comparison" || condition.operator !== "==") return null;
+  const { left, right } = condition;
+  if (rootOf(left) === RESULT || rootOf(right) === RESULT) return null;
+  const tests = [left, right].map((value) => conditions.anyKind(value, terms));
+  return tests.find((test) => test != null && isWholeData(test, terms) && !isResult(test)) ?? null;
+}
+
+/** Removes a change to each state when a different clause names the state. */
+function exact(changes: Change[]): Change[] {
+  const isAny = ({ test }: Change) => test.allowed.size === test.all.length;
+  return changes.filter(
+    (change) =>
+      !isAny(change) ||
+      !changes.some((other) => !isAny(other) && other.test.subject === change.test.subject && other.failure === change.failure),
+  );
 }
 
 /** The moves of one call that starts in `start`. A change that is possible, but not sure, gives a move too. */

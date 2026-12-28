@@ -129,6 +129,15 @@ export class Conditions {
     return { value, subject: textOf(value), negated, allowed, ...list };
   }
 
+  /** A test that permits each state of a value. It is for a value that comes from a different place. */
+  anyKind(value: Value, terms: Terms): KindTest | null {
+    const typed = this.typeOf(value, terms);
+    const { declaration } = (typed && this._dataOf(typed)) ?? {};
+    const first = declaration?.kind === "enum" ? declaration.values[0] : declaration?.kind === "data" ? declaration.states[0]?.name : null;
+    const list = first == null ? null : this._kindList(typed!, first.text);
+    return list && { value, subject: textOf(value), negated: false, allowed: new Set(list.all), ...list };
+  }
+
   /** The type of a value, or null when a mistake in it is already reported. */
   typeOf(value: Value, terms: Terms): Typed | null {
     switch (value.kind) {

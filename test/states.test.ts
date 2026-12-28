@@ -60,6 +60,11 @@ describe("moves", () => {
     ["a state that the action can miss", "(bool slow) fails (No)",
       "refuse No when doc is not Open; during doc is Gone when slow; ensure doc is Done;",
       ["start: Open > Gone", "end: Gone > Done", "Open > Done"]],
+    ["a value that comes from an input", "(Doc next) fails (No)",
+      "refuse No when doc is not Open; ensure doc == next;", ["Open > Open", "Open > Done", "Open > Gone"]],
+    ["a value from an input whose state a different clause names", "(string id, Doc next) fails (No)",
+      "refuse No when Doc[id] is not Open; ensure Doc[id] == next; ensure Doc[id] is Done;", ["Open > Done"]],
+    ["the stored result, which has no named state", "() returns (Doc)", "ensure Doc[result.id] == result;", []],
     ["no state", "(string id)", "ensure Doc[id] is present;", []],
   ])("finds %s", (_, signature, clauses, expected) => {
     expect(moves(signature, clauses)).toEqual(expected);
