@@ -159,12 +159,12 @@ class FileChecker {
       case "action":
       case "tool":
       case "endpoint":
-        return this._checkCall(declaration.signature, declaration.contract, scope);
+        return this._checkCall(symbol, declaration);
       case "signal":
         return this._checkType(declaration.type, scope);
       case "port":
         if (declaration.shape.kind === "call") {
-          this._checkCall(declaration.shape.signature, declaration.shape.contract, scope);
+          this._checkCall(symbol, declaration.shape);
         }
         return this._checkMembers(symbol);
       case "embed":
@@ -290,7 +290,8 @@ class FileChecker {
     }
   }
 
-  private _checkCall(signature: Signature, contract: Contract, scope: Scope): void {
+  private _checkCall(call: DeclaredSymbol, { signature, contract }: { signature: Signature; contract: Contract }): void {
+    const { scope } = call;
     this._checkSignature(signature, scope);
     const failures = new Set<Symbol>();
     for (const path of signature.failures) {
@@ -307,13 +308,19 @@ class FileChecker {
       }
     };
 
+    const before = termsOfCall(call, false);
     for (const { failure, when } of contract.refusals) {
       expectFailure(failure);
-      this._conditions.check(when, termsOfCall(signature, scope, false));
+      this._conditions.check(when, before);
     }
-    for (const { condition, after } of contract.guarantees) {
-      this._conditions.check(condition, termsOfCall(signature, scope, after == null));
+    for (const { condition, when, after } of contract.guarantees) {
+      this._conditions.check(condition, termsOfCall(call, after == null));
+      if (when != null) this._conditions.check(when, before);
       if (after != null) expectFailure(after);
+    }
+    for (const { condition, when } of contract.progress) {
+      this._conditions.check(condition, before);
+      if (when != null) this._conditions.check(when, before);
     }
   }
 

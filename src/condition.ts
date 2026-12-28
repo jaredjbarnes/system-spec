@@ -1,6 +1,6 @@
-import type { Condition, DeclarationOf, Path, Signature, Span, TypeExpression, Value } from "./model";
+import type { Condition, DeclarationOf, Path, Span, TypeExpression, Value } from "./model";
 import type { DeclaredSymbol, NameTable, Scope } from "./name_table";
-import type { Shapes } from "./shape";
+import { type Shapes, signatureOf } from "./shape";
 
 /** A type, and the place where its names have a meaning. */
 export interface Typed {
@@ -11,6 +11,8 @@ export interface Typed {
 /** What the names in a condition can mean, before the declarations around it. */
 export interface Terms {
   names: ReadonlyMap<string, Typed>;
+  /** The names that are signals. A signal always has a current value. */
+  signals: ReadonlySet<string>;
   scope: Scope;
 }
 
@@ -38,13 +40,30 @@ export const RESULT = "result";
 
 export function termsOfData(data: DeclaredSymbol): Terms {
   const { fields } = data.declaration as DeclarationOf<"data">;
-  return { names: new Map(fields.map((f) => [f.name.text, { type: f.type, scope: data.scope }])), scope: data.scope };
+  return {
+    names: new Map(fields.map((f) => [f.name.text, { type: f.type, scope: data.scope }])),
+    signals: new Set(),
+    scope: data.scope,
+  };
 }
 
-export function termsOfCall({ inputs, result }: Signature, scope: Scope, afterSuccess: boolean): Terms {
-  const names = new Map(inputs.map((input) => [input.name.text, { type: input.type, scope }]));
+/**
+ * An action can read the signals of its own system or port. An input hides a signal that has the
+ * same name.
+ */
+export function termsOfCall(call: DeclaredSymbol, afterSuccess: boolean): Terms {
+  const { scope } = call;
+  const { inputs, result } = signatureOf(call.declaration)!;
+  const names = new Map<string, Typed>(inputs.map((input) => [input.name.text, { type: input.type, scope }]));
   if (afterSuccess && result != null) names.set(RESULT, { type: result, scope });
-  return { names, scope };
+
+  const signals = new Set<string>();
+  for (const { name, declaration } of call.kind === "action" && scope.kind !== "file" ? scope.members.values() : []) {
+    if (declaration.kind !== "signal" || names.has(name)) continue;
+    names.set(name, { type: declaration.type, scope });
+    signals.add(name);
+  }
+  return { names, signals, scope };
 }
 
 /** Finds the types in conditions. It reports a condition that has no meaning. */
@@ -258,11 +277,6 @@ export class Conditions {
 /** The conditions that are all true when this condition is true. */
 export function conjuncts(condition: Condition): Condition[] {
   return condition.kind === "and" ? [...conjuncts(condition.left), ...conjuncts(condition.right)] : [condition];
-}
-
-/** The conditions that each make this condition true. */
-export function disjuncts(condition: Condition): Condition[] {
-  return condition.kind === "or" ? [...disjuncts(condition.left), ...disjuncts(condition.right)] : [condition];
 }
 
 export function textOf(value: Value): string {

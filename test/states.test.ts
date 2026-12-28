@@ -11,10 +11,11 @@ function moves(signature: string, clauses: string): string[] {
     data No {}
     data Doc { key string id; Status status;
       state Open { status is OPEN; } state Done { status is DONE; } state Gone { status is GONE; } }
-    system S { action Go${signature} { ${clauses} } }`]]));
+    system S { signal Doc doc; signal optional Doc draft; action Go${signature} { ${clauses} } }`]]));
   expect(problems.filter((problem) => problem.severity === "error")).toEqual([]);
   return movesOf(names, symbolAt(names, ["a.system:Doc"])!).map(
-    ({ from, to, failure }) => `${from ?? "new"} > ${to}${failure == null ? "" : ` after ${failure}`}`,
+    ({ from, to, failure, part }) =>
+      `${part === "all" ? "" : `${part}: `}${from ?? "new"} > ${to}${failure == null ? "" : ` after ${failure}`}`,
   );
 }
 
@@ -37,6 +38,28 @@ describe("moves", () => {
     ["a failure that changes data", "(string id) fails (No)",
       "refuse No when Doc[id] is not Open; ensure Doc[id] is Done; ensure Doc[id] is Gone after No;",
       ["Open > Done", "Open > Gone after No"]],
+    ["a change that occurs only from one state", "(string id)", "ensure Doc[id] is Done when Doc[id] is Open;", ["Open > Done"]],
+    ["a different end for each start", "(string id)",
+      "ensure Doc[id] is Done when Doc[id] is Open; ensure Doc[id] is Open when Doc[id] is Done;", ["Open > Done", "Done > Open"]],
+    ["a `when` that also depends on an input", "(string id, bool now)",
+      "ensure Doc[id] is Done when Doc[id] is Open and now;", ["Open > Done"]],
+    ["a `when` with `or` and `not`", "(string id)",
+      "ensure Doc[id] is Gone when Doc[id] is Open or not (Doc[id] is missing or Doc[id] is Open | Gone);", ["Open > Gone", "Done > Gone"]],
+    ["data that is made only when it is missing", "(string id)", "ensure Doc[id] is Open when Doc[id] is missing;", ["new > Open"]],
+    ["a failure that changes data from one state", "(string id) fails (No)",
+      "ensure Doc[id] is Gone when Doc[id] is Open after No;", ["Open > Gone after No"]],
+    ["a signal, which is never missing", "()", "ensure doc is Done when doc is not Done;", ["Open > Done", "Gone > Done"]],
+    ["a refusal that reads a signal", "() fails (No)", "refuse No when doc is not Open; ensure doc is Done;", ["Open > Done"]],
+    ["an optional signal, which can be missing", "()", "ensure draft is Open when draft is missing;", ["new > Open"]],
+    ["an input that hides a signal", "(Doc doc)", "ensure doc is Done;", []],
+    ["a state while the action works", "() fails (No)",
+      "refuse No when doc is not Open; during doc is Gone; ensure doc is Done; ensure doc is Open after No;",
+      ["start: Open > Gone", "end: Gone > Done", "end: Gone > Open after No"]],
+    ["a state while the action works, and then the state before it", "() fails (No)",
+      "refuse No when doc is not Open; during doc is Gone;", ["start: Open > Gone", "end: Gone > Open"]],
+    ["a state that the action can miss", "(bool slow) fails (No)",
+      "refuse No when doc is not Open; during doc is Gone when slow; ensure doc is Done;",
+      ["start: Open > Gone", "end: Gone > Done", "Open > Done"]],
     ["no state", "(string id)", "ensure Doc[id] is present;", []],
   ])("finds %s", (_, signature, clauses, expected) => {
     expect(moves(signature, clauses)).toEqual(expected);

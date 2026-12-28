@@ -33,6 +33,8 @@ export function DataView(props: { names: NameTable; data: DeclaredSymbol; addres
   const machine = placeStates(states, moves);
   const above = Math.max(-1, ...machine.arcs.filter((arc) => arc.side === "above").map((arc) => arc.lane));
   const line = Math.max(height, links.length * PILL * 1.5, usedBy.length * PILL * 1.5) + 110 + arcHeight(above);
+  // The labels of an arc that is below the line continue down from the arc.
+  const below = Math.max(0, ...machine.arcs.filter((arc) => arc.side === "below").map((arc) => arcHeight(arc.lane) + arc.labels.length * 15));
   const firstState = width / 2 - ((states.length - 1) * STATE_STEP) / 2;
   const stateAt = (index: number): Point => ({ x: firstState + index * STATE_STEP, y: line });
 
@@ -43,7 +45,7 @@ export function DataView(props: { names: NameTable; data: DeclaredSymbol; addres
     ...usedBy.map(userAt),
   ];
   if (states.length > 0) {
-    corners.push(stateAt(START), { x: stateAt(states.length - 1).x + STATE_WIDTH / 2, y: line + 110 });
+    corners.push(stateAt(START), { x: stateAt(states.length - 1).x + STATE_WIDTH / 2, y: line + STATE_HEIGHT / 2 + below });
   }
 
   return (
@@ -84,7 +86,7 @@ export function DataView(props: { names: NameTable; data: DeclaredSymbol; addres
         <Pill key={link.address.join("/")} link={link} at={linkAt(link)} onOpen={() => presenter.open(link.address)} />
       ))}
 
-      {machine.states.length > 0 && <circle className="start" cx={stateAt(START).x} cy={line} r="8" />}
+      {machine.arcs.some((arc) => arc.from === START) && <circle className="start" cx={stateAt(START).x} cy={line} r="8" />}
       {machine.arcs.map((arc) => (
         <ArcView key={`${arc.from} ${arc.to} ${arc.failure}`} arc={arc} from={stateAt(arc.from)} to={stateAt(arc.to)} />
       ))}

@@ -57,11 +57,20 @@ export interface State {
   conditions: Condition[];
 }
 
+/** A promise with no `when` applies to each call. */
+export interface Promise {
+  condition: Condition;
+  /** A test of the values before the call. If it is false, the call does not make this promise. */
+  when: Condition | null;
+}
+
 /** What a call promises. A refusal occurs before the call changes data or sends an event. */
 export interface Contract {
   refusals: { failure: Path; when: Condition }[];
   /** `after` is null when the condition is true after success. */
-  guarantees: { condition: Condition; after: Path | null }[];
+  guarantees: (Promise & { after: Path | null })[];
+  /** What is true while the call works. */
+  progress: Promise[];
 }
 
 export interface Wire {

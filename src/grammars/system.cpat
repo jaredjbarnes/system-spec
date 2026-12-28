@@ -56,9 +56,11 @@ function = "function" + ws ~/ identifier + ws? + signature + end
 
 # The contract of a call
 refuse = "refuse" + ws ~/ path + ws + "when" + ws + condition + end
+only-when = ws + "when" + ws + condition
 after = ws + "after" + ws + path
-ensure = "ensure" + ws ~/ condition + after? + end
-clause = refuse | ensure
+ensure = "ensure" + ws ~/ condition + only-when? + after? + end
+during = "during" + ws ~/ condition + only-when? + end
+clause = refuse | ensure | during
 clause-line = docs? + clause + trailing-doc?
 clause-lines = (clause-line, ws trim)+
 contract = ws? + open-brace + ws? + clause-lines? + ws? + close-brace

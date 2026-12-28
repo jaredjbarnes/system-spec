@@ -10,6 +10,7 @@ import type {
   Name,
   Path,
   PortShape,
+  Promise,
   Signature,
   Span,
   State,
@@ -223,9 +224,15 @@ function readContract(node: Node): Contract {
       .filter((clause) => clause.name === "ensure")
       .map((clause) => {
         const after = child(clause, "after");
-        return { condition: readCondition(part(clause, 1)), after: after == null ? null : readPath(part(after, 1)) };
+        return { ...readPromise(clause), after: after == null ? null : readPath(part(after, 1)) };
       }),
+    progress: clauses.filter((clause) => clause.name === "during").map(readPromise),
   };
+}
+
+function readPromise(clause: Node): Promise {
+  const when = child(clause, "only-when");
+  return { condition: readCondition(part(clause, 1)), when: when == null ? null : readCondition(part(when, 1)) };
 }
 
 // ─── Declarations ───────────────────────────────────────────

@@ -1,5 +1,5 @@
-import { Conditions, conjuncts, disjuncts, type KindTest, RESULT, rootOf, type Terms, termsOfCall, termsOfData } from "./condition";
-import type { Condition, State } from "./model";
+import { Conditions, conjuncts, type KindTest, RESULT, rootOf, type Terms, termsOfCall, termsOfData } from "./condition";
+import type { Condition, Promise, State } from "./model";
 import type { DeclaredSymbol, NameTable } from "./name_table";
 import { Shapes } from "./shape";
 
@@ -10,6 +10,8 @@ export interface Move {
   action: DeclaredSymbol;
   /** The failure that the action gives, or null after success. */
   failure: string | null;
+  /** An action with a `during` state makes two moves: into that state, and out of it. */
+  part: "all" | "start" | "end";
 }
 
 /**
@@ -21,27 +23,68 @@ export function movesOf(names: NameTable, data: DeclaredSymbol): Move[] {
   return actions(names).flatMap((action) => movesOfAction(conditions, action, data));
 }
 
+/** One clause that puts data in a state. */
+interface Change {
+  test: KindTest;
+  when: Condition | null;
+  failure: string | null;
+}
+
 function movesOfAction(conditions: Conditions, action: DeclaredSymbol, data: DeclaredSymbol): Move[] {
   if (action.declaration.kind !== "action") return [];
-  const { signature, contract } = action.declaration;
-  const before = termsOfCall(signature, action.scope, false);
+  const { contract } = action.declaration;
+  const before = termsOfCall(action, false);
 
-  const tests = contract.guarantees.flatMap(({ condition, after }) => {
-    const terms = termsOfCall(signature, action.scope, after == null);
-    return conjuncts(condition)
+  const changesOf = ({ condition, when }: Promise, terms: Terms, failure: string | null): Change[] =>
+    conjuncts(condition)
       .map((c) => conditions.kindTest(c, terms))
-      .filter((test) => test != null && test.data === data && isWholeData(test))
-      .map((test) => ({ test: test!, failure: after?.segments.at(-1)!.text ?? null }));
-  });
-  // A call that finds stored data by an input changes that data. If not, the result is new data.
-  const stored = tests.find(({ test }) => !isResult(test))?.test.subject;
-  const starts =
-    stored == null ? [null] : startsOf(conditions, before, contract.refusals.map((r) => r.when), stored, statesOf(data));
-
-  const moves = tests.flatMap(({ test, failure }) =>
-    starts.flatMap((from) => [...test.allowed].map((to) => ({ from, to, action, failure }))),
+      .filter((test) => test != null && test.data === data && isWholeData(test, terms))
+      .map((test) => ({ test: test!, when, failure }));
+  const during = contract.progress.flatMap((promise) => changesOf(promise, before, null));
+  const after = contract.guarantees.flatMap((promise) =>
+    changesOf(promise, termsOfCall(action, promise.after == null), promise.after?.segments.at(-1)!.text ?? null),
   );
-  return moves.filter((move, i) => i === moves.findIndex((m) => m.from === move.from && m.to === move.to && m.failure === move.failure));
+
+  // A call that finds stored data by an input changes that data. If not, the result is new data.
+  const stored = [...during, ...after].find(({ test }) => !isResult(test))?.test.subject ?? null;
+  const subjectOf = ({ test }: Change) => (isResult(test) ? stored : test.subject);
+
+  const moves = [...new Set([...during, ...after].map(subjectOf))].flatMap((subject) => {
+    const own = (change: Change) => subjectOf(change) === subject;
+    const starts = subject == null ? [null] : startsOf(conditions, before, contract.refusals.map((r) => r.when), subject, data);
+    return starts.flatMap((start) => {
+      const holds = ({ when }: Change) => (when == null ? true : truth(conditions, when, before, subject, start));
+      return movesFrom(start, during.filter(own), after.filter(own), holds).map((move) => ({ ...move, action }));
+    });
+  });
+  return moves.filter((move, i) => i === moves.findIndex((m) => sameMove(m, move)));
+}
+
+/** The moves of one call that starts in `start`. A change that is possible, but not sure, gives a move too. */
+function movesFrom(
+  start: string | null,
+  during: Change[],
+  after: Change[],
+  holds: (change: Change) => boolean | null,
+): Omit<Move, "action">[] {
+  const possible = (change: Change) => holds(change) !== false;
+  const middles = during.filter(possible).flatMap(({ test }) => [...test.allowed]);
+  const ends = after.filter(possible).flatMap(({ test, failure }) => [...test.allowed].map((to) => ({ to, failure })));
+
+  const moves: Omit<Move, "action">[] = middles.map((to) => ({ from: start, to, failure: null, part: "start" }));
+  for (const from of middles) {
+    moves.push(...ends.map((end) => ({ from, ...end, part: "end" as const })));
+    // With no `ensure` for this start, the data goes back.
+    if (start != null && !ends.some((end) => end.failure == null)) moves.push({ from, to: start, failure: null, part: "end" });
+  }
+  if (!during.some((change) => holds(change) === true)) {
+    moves.push(...ends.map((end) => ({ from: start, ...end, part: "all" as const })));
+  }
+  return moves;
+}
+
+function sameMove(a: Move, b: Move): boolean {
+  return a.from === b.from && a.to === b.to && a.failure === b.failure && a.part === b.part;
 }
 
 /** The states that no refusal removes. Null is data that does not exist yet. */
@@ -50,24 +93,61 @@ function startsOf(
   terms: Terms,
   refusals: Condition[],
   subject: string,
-  states: State[],
+  data: DeclaredSymbol,
 ): (string | null)[] {
-  const starts = new Set<string | null>([null, ...states.map((state) => state.name.text)]);
-  for (const test of refusals.flatMap(disjuncts).map((c) => conditions.kindTest(c, terms))) {
-    if (test?.subject !== subject) continue;
-    if (test.group === "presence") {
-      if (test.allowed.has("missing")) starts.delete(null);
-      if (test.allowed.has("present")) for (const state of states) starts.delete(state.name.text);
-    } else {
-      for (const state of test.allowed) starts.delete(state);
-      if (test.negated) starts.delete(null); // Data that is missing is in no state.
-    }
-  }
-  return [...starts];
+  const states = statesOf(data).map((state) => state.name.text);
+  const type = terms.signals.has(subject) ? terms.names.get(subject)!.type : null;
+  const canBeMissing = type == null || type.kind === "optional";
+  return [...(canBeMissing ? [null] : []), ...states].filter(
+    (start) => !refusals.some((refusal) => truth(conditions, refusal, terms, subject, start) === true),
+  );
 }
 
-function isWholeData({ value }: KindTest): boolean {
-  return value.kind === "lookup" || (value.kind === "name" && value.name.text === RESULT);
+/**
+ * Reads a condition when `subject` is in the state `start`. The result is null when the state does
+ * not decide the condition.
+ */
+function truth(
+  conditions: Conditions,
+  condition: Condition,
+  terms: Terms,
+  subject: string | null,
+  start: string | null,
+): boolean | null {
+  const read = (part: Condition) => truth(conditions, part, terms, subject, start);
+  switch (condition.kind) {
+    case "not":
+      return not(read(condition.of));
+    case "and":
+      return and(read(condition.left), read(condition.right));
+    case "or":
+      return not(and(not(read(condition.left)), not(read(condition.right))));
+    case "implies":
+      return not(and(read(condition.left), not(read(condition.right))));
+    case "is": {
+      const test = conditions.kindTest(condition, terms);
+      if (test == null || test.subject !== subject) return null;
+      if (test.group === "presence") return test.allowed.has(start == null ? "missing" : "present");
+      return start == null ? test.negated : test.allowed.has(start); // Data that is missing is in no state.
+    }
+    case "comparison":
+    case "value":
+      return null;
+  }
+}
+
+function not(value: boolean | null): boolean | null {
+  return value == null ? null : !value;
+}
+
+function and(left: boolean | null, right: boolean | null): boolean | null {
+  if (left === false || right === false) return false;
+  return left == null || right == null ? null : true;
+}
+
+function isWholeData({ value }: KindTest, { signals }: Terms): boolean {
+  if (value.kind === "name") return value.name.text === RESULT || signals.has(value.name.text);
+  return value.kind === "lookup";
 }
 
 function isResult({ value }: KindTest): boolean {

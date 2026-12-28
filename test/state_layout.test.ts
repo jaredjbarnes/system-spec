@@ -6,7 +6,7 @@ import { placeStates, START } from "../ui/src/state_layout";
 function moves(...lines: string[]): Move[] {
   return lines.map((line) => {
     const [from, , to, action, failure] = line.split(" ");
-    return { from: from === "new" ? null : from!, to: to!, action: { name: action } as Move["action"], failure: failure ?? null };
+    return { from: from === "new" ? null : from!, to: to!, action: { name: action } as Move["action"], failure: failure ?? null, part: "all" };
   });
 }
 
@@ -34,4 +34,10 @@ it("joins the actions that make the same move, but not a success with a failure"
     { labels: ["Go", "Stay"], failure: false },
     { labels: ["Go, No"], failure: true },
   ]);
+});
+
+it("tells the start of an action from its end", () => {
+  const [start, end] = moves("A > B Go", "B > A Go");
+  const { arcs } = placeStates(["A", "B"], [{ ...start!, part: "start" }, { ...end!, part: "end" }]);
+  expect(arcs.map(({ labels }) => labels)).toEqual([["Go starts"], ["Go ends"]]);
 });

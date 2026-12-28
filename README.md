@@ -20,6 +20,8 @@ an editor changes the text.
 | `fails` | The failures that a caller of an action must handle. |
 | `refuse` | The condition that gives a failure before the action changes something. |
 | `ensure` | What is true after an action. |
+| `during` | What is true while an action works. |
+| `when` | The condition that a `refuse`, an `ensure` or a `during` needs. It reads the values before the action. |
 | `function` | A named rule. Its result comes only from its inputs. |
 | `lambda` | The shape of a function. You use it as a type. |
 | `event` | A broadcast that something occurred. It keeps no value. |
@@ -82,6 +84,13 @@ an editor changes the text.
 30. Modifiers are words, not symbols: `repeated LineItem lines`, `optional timestamp paid_at`. They
     read from left to right, the same as the other parts. We tried `LineItem[]` and went back,
     because this is a definition language and not a programming language.
+31. `ensure Door[id] is Locked when Door[id] is Closed;` is a promise for some calls only. The
+    `when` reads the values before the action. If no `ensure` applies, the action does not change
+    that data.
+32. `during printer is Busy;` is true while the action works. The state machine shows the move into
+    that state and the move out of it. If no `ensure` gives the next state, the data goes back.
+33. The contract of an action can read the signals of its own system: `refuse PrinterBusy when
+    printer is Busy;`. An invariant cannot, and the contract of a port with one call cannot.
 
 ## The draft
 

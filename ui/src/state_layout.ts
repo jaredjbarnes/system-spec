@@ -28,9 +28,10 @@ export function placeStates(states: readonly string[], moves: readonly Move[]): 
   const indexOf = (state: string | null) => (state == null ? START : order.indexOf(state));
 
   const arcs: Arc[] = [];
-  for (const { from, to, action, failure } of moves) {
+  for (const { from, to, action, failure, part } of moves) {
     const arc = { from: indexOf(from), to: indexOf(to), failure: failure != null };
-    const label = failure == null ? action.name : `${action.name}, ${failure}`;
+    const name = part === "all" ? action.name : `${action.name} ${part}s`;
+    const label = failure == null ? name : `${name}, ${failure}`;
     const same = arcs.find((a) => a.from === arc.from && a.to === arc.to && a.failure === arc.failure);
     if (same == null) arcs.push({ ...arc, labels: [label], side: arc.to > arc.from ? "above" : "below", lane: 0 });
     else if (!same.labels.includes(label)) same.labels.push(label);

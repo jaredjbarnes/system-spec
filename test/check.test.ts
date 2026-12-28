@@ -205,7 +205,7 @@ const DOC = `
 function withRule(rule: string, clause = ""): string {
   return `${DOC} data Doc { key string id; Status status; optional timestamp done_at; int64 size; string text;
     repeated string tags; ${rule} }
-    system S { action Go(string id, int64 n) returns (Doc) fails (No) { ${clause} } }`;
+    system S { signal Status now; signal int64 count; action Go(string id, int64 n) returns (Doc) fails (No) { ${clause} } }`;
 }
 
 describe("conditions", () => {
@@ -224,7 +224,8 @@ describe("conditions", () => {
 
   it.each([
     "refuse No when Doc[id] is missing;", "refuse No when Doc[id].size == n;", "ensure result.size == n;",
-    "ensure Doc[result.id] == result;",
+    "ensure Doc[result.id] == result;", "ensure Doc[id].size == n when n > 0;", "ensure Doc[id].size == n when n > 0 after No;",
+    "during now is OPEN;", "during now is OPEN when count > 0;", "refuse No when now is DONE;", "ensure count == n;",
   ])("accepts the clause %s", (clause) => {
     expect(found({ "a.system": withRule("", clause) })).toEqual([]);
   });
@@ -232,7 +233,22 @@ describe("conditions", () => {
   it.each([
     "refuse No when Doc[^n] is missing;", "refuse No when ^No[id] is missing;", "refuse No when ^id[n] is missing;",
     "refuse No when ^result.size == n;", "ensure ^result.size == n after No;", "refuse No when Doc[id] is ^Open;",
+    "ensure n == 1 when ^result.size == n;", "during ^result.size == n;", "during now is ^MISSING;",
+    "during n == 1 when now is ^MISSING;", "refuse No when count is ^present;",
   ])("reports the clause %s", (clause) => expectProblem("wrong-condition", withRule("", clause)));
+});
+
+describe("signals in conditions", () => {
+  it.each([
+    ["in an invariant", "system S { signal int64 count; data D { int64 n; invariant n < ^count; } }"],
+    ["in the contract of a port, because an adapter does not see them",
+      "system S { signal int64 count; port Go() { ensure ^count == 1; } }"],
+    ["of a different system", "system A { signal int64 count; } system S { action Go() { ensure ^A.count == 1; } }"],
+  ])("are not permitted %s", (_, marked) => expectProblem("wrong-condition", marked));
+
+  it("are permitted in an action of the port that has them", () => {
+    expect(found({ "a.system": "system S { port Line { signal bool open; action Dial() { ensure open; } } }" })).toEqual([]);
+  });
 });
 
 describe("states", () => {
