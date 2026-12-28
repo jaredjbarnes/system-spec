@@ -3,7 +3,7 @@ import { CustomerId, InvoiceId, Money } from "./shared.system";
 /// Turns a cart into an invoice. It manages the carts and the checkout.
 system Orders {
 
-  // Embedded systems (proposed syntax). Only Orders can use them.
+  // Embedded systems. Only Orders can use them.
 
   embed repeated Cart carts;
 

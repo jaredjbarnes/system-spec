@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { open } from "../src/check";
+import { detailsOf } from "../src/details";
+import { hiveCells, hiveLinks, mapEdges, mapNodes, neighborsOf, symbolAt } from "../src/map";
+
+const SOURCES = new Map([
+  [
+    "shop.system",
+    `/// Sells things.
+system Shop {
+  embed Cart cart;
+  embed Checkout checkout { Items = CartItems; Bills = Bills; }
+  on checkout.Done do Close;
+  action Close();
+  signal bool busy;
+  expose checkout.Submit;
+  port Bills { action Send(); }
+}
+system Cart { action Add(); }
+system Checkout {
+  action Submit();
+  event Done {}
+  port Items();
+  port Bills { action Send(); }
+}
+system Billing { action Bill(); }
+adapter CartItems fulfills Checkout.Items { uses Cart; }
+adapter ShopBills fulfills Shop.Bills { uses Billing; }
+adapter FakeBills fulfills Shop.Bills;
+assembly Real { Shop.Bills = ShopBills; }
+assembly Demo { Shop.Bills = FakeBills; }`,
+  ],
+  [
+    "edge.system",
+    `import { Shop } from "./shop.system";
+api Site { endpoint Buy(); }
+adapter BuyInShop fulfills Site.Buy { uses Shop; }
+assembly Web { Site.Buy = BuyInShop; Shop.Bills = NoBills; }
+adapter NoBills fulfills Shop.Bills;`,
+  ],
+]);
+const { names, problems } = open(SOURCES);
+const SHOP = "shop.system:Shop";
+
+function side(neighbors: { label: string; address: readonly string[]; cells: string[] }[]) {
+  return neighbors.map(({ label, address, cells }) => ({ label, address, cells }));
+}
+
+it("uses a correct example", () => {
+  expect(problems).toEqual([]);
+});
+
+describe("the full map", () => {
+  it("shows an embedded system only in its parent", () => {
+    expect(mapNodes(names).map((node) => node.id)).toEqual([SHOP, "shop.system:Billing", "edge.system:Site"]);
+  });
+
+  it("connects a port to the systems that its adapters use", () => {
+    expect(mapEdges(names)).toEqual([
+      { from: SHOP, entry: "Bills", to: "shop.system:Billing" },
+      { from: "edge.system:Site", entry: "Buy", to: SHOP },
+    ]);
+  });
+});
+
+describe("a hive", () => {
+  const shop = symbolAt(names, [SHOP])!;
+
+  it("puts each part on its side, and includes the exposed parts", () => {
+    expect(hiveCells(names, shop).map((c) => `${c.side} ${c.kind} ${c.name}`)).toEqual([
+      "inside embed cart",
+      "inside embed checkout",
+      "left action Close",
+      "bottom signal busy",
+      "right port Bills",
+      "left action Submit",
+    ]);
+  });
+
+  it("gives an embedded system its own hive", () => {
+    const checkout = hiveCells(names, shop).find((c) => c.name === "checkout")!;
+    expect(hiveCells(names, checkout.inner!).map((c) => c.name)).toEqual(["Submit", "Done", "Items", "Bills"]);
+  });
+
+  it("links the embedded systems, the ports and the reactions", () => {
+    expect(hiveLinks(names, shop)).toEqual([
+      { from: "checkout", to: "Close", kind: "reaction" },
+      { from: "checkout", to: "cart", kind: "wire" },
+      { from: "checkout", to: "Bills", kind: "wire" },
+    ]);
+  });
+});
+
+describe("neighbors", () => {
+  it("shows the users and the used systems of a top-level system", () => {
+    const { left, right } = neighborsOf(names, [SHOP]);
+    expect(side(left)).toEqual([{ label: "Site", address: ["edge.system:Site"], cells: [] }]);
+    expect(side(right)).toEqual([{ label: "Billing", address: ["shop.system:Billing"], cells: ["Bills"] }]);
+  });
+
+  it("shows the parent, the siblings and the parent ports of an embedded system", () => {
+    const { left, right } = neighborsOf(names, [SHOP, "checkout"]);
+    expect(side(left)).toEqual([{ label: "Shop", address: [SHOP], cells: [] }]);
+    expect(side(right)).toEqual([
+      { label: "cart", address: [SHOP, "cart"], cells: ["Items"] },
+      { label: "Shop.Bills", address: [SHOP], cells: ["Bills"] },
+    ]);
+    expect(side(neighborsOf(names, [SHOP, "cart"]).left).map((n) => n.label)).toEqual(["Shop", "checkout"]);
+  });
+
+  it("finds nothing at an address that does not exist", () => {
+    expect(symbolAt(names, [SHOP, "missing"])).toBeNull();
+    expect(symbolAt(names, ["shop.system:Missing", "cart"])).toBeNull();
+  });
+});
+
+it("gives the details of a port", () => {
+  const port = symbolAt(names, [SHOP])!.members.get("Bills")!;
+  expect(detailsOf(names, SOURCES, port)).toEqual({
+    name: "Shop.Bills",
+    kind: "port",
+    doc: "",
+    text: "port Bills { action Send(); }",
+    adapters: [
+      { name: "ShopBills", uses: ["Billing"], assemblies: ["Real"] },
+      { name: "FakeBills", uses: [], assemblies: ["Demo"] },
+      { name: "NoBills", uses: [], assemblies: ["Web"] },
+    ],
+  });
+  expect(detailsOf(names, SOURCES, symbolAt(names, [SHOP])!).doc).toBe("Sells things.");
+});

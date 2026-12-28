@@ -1,0 +1,51 @@
+:root {
+  --spec-data: #b07c1e;
+  --spec-action: #3b76cc;
+  --spec-port: #bd6a28;
+  --spec-event: #8a5ad0;
+  --spec-signal: #1f8f84;
+  --spec-rule: #4a8f4d;
+  --spec-mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+html, body, #root { height: 100%; margin: 0; }
+.app { height: 100vh; }
+.map-area { position: relative; min-width: 0; }
+.map { position: absolute; inset: 0 0 40px; width: 100%; height: calc(100% - 40px); }
+
+.outline { fill: #171c2b; stroke: #6d7894; stroke-width: 2; }
+.outline-agent { stroke: #c678dd; }
+.outline-api { stroke: #56a8f5; }
+.outline.is-external { stroke-dasharray: 8 6; }
+
+.cell { fill: #55607c; stroke: #0f1320; stroke-width: 1; }
+.cell.is-empty { fill: #ffffff08; stroke: #ffffff14; }
+.cell-data, .cell-enum, .cell-oneof, .cell-scalar, .cell-const { fill: var(--spec-data); }
+.cell-action { fill: var(--spec-action); }
+.cell-port, .cell-tool, .cell-endpoint { fill: var(--spec-port); }
+.cell-event { fill: var(--spec-event); }
+.cell-signal { fill: var(--spec-signal); }
+.cell-function, .cell-lambda { fill: var(--spec-rule); }
+.cell-embed { fill: #2a3350; stroke: #93a1c4; }
+
+.is-active { cursor: pointer; outline: none; }
+.is-active:hover > .cell, .is-active:focus-visible > .cell { filter: brightness(1.2); }
+.is-active:hover .outline, .is-active:focus-visible .outline { stroke-width: 3.5; }
+.is-selected > .cell { stroke: #fff; stroke-width: 3; }
+
+.cell-label { fill: #fff; font-family: var(--spec-mono); font-weight: 600; pointer-events: none; }
+.cell-label.is-over { paint-order: stroke; stroke: #0f1320; stroke-width: 4px; }
+.door-label { fill: #e8ecf6; font: 600 17px system-ui, sans-serif; }
+.door-tag { fill: #9aa5bf; font: 12px system-ui, sans-serif; }
+
+.line { fill: none; stroke: #8391b3; stroke-width: 2; pointer-events: none; }
+.line-wire { stroke: #ffb27a; }
+.line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
+.arrow path { fill: #8391b3; }
+.arrow-wire path { fill: #ffb27a; }
+.arrow-reaction path { fill: #c9a5ff; }
+
+.legend { position: absolute; left: 16px; bottom: 12px; flex-wrap: wrap; }
+.source { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: #0f1320; color: #d5dcef; font: 12px/1.6 var(--spec-mono); }
+.adapter { border-left: 3px solid var(--spec-port); padding-left: 10px; }
+.problem { border-left: 3px solid #e5484d; padding-left: 10px; }

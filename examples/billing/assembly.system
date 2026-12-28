@@ -1,4 +1,5 @@
 import { Billing } from "./billing.system";
+import { BillingApi, PayEndpoint, AskEndpoint } from "./api.system";
 import { Orders } from "./orders.system";
 import { BillingAssistant, FindUnpaidInvoices, PayWithBilling } from "./assistant.system";
 
@@ -32,6 +33,8 @@ assembly Production {
   Orders.Invoicing = BillingInvoicing;
   BillingAssistant.FindUnpaid = FindUnpaidInvoices;
   BillingAssistant.PayInvoice = PayWithBilling;
+  BillingApi.PayInvoice = PayEndpoint;
+  BillingApi.Ask = AskEndpoint;
 }
 
 assembly Test {
@@ -41,4 +44,6 @@ assembly Test {
   Orders.Invoicing = BillingInvoicing;
   BillingAssistant.FindUnpaid = FindUnpaidInvoices;
   BillingAssistant.PayInvoice = PayWithBilling;
+  BillingApi.PayInvoice = PayEndpoint;
+  BillingApi.Ask = AskEndpoint;
 }

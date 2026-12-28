@@ -1,6 +1,7 @@
 import type { Node } from "clarity-pattern-parser";
 import type {
   Declaration,
+  DeclarationBody,
   Field,
   Import,
   Literal,
@@ -18,9 +19,10 @@ import type {
 export function readFile(tree: Node): SystemFile {
   const imports: Import[] = [];
   const declarations: Declaration[] = [];
-  for (const node of lines(tree, "declaration-lines")) {
+  for (const line of lines(tree, "declaration-lines")) {
+    const node = content(line);
     if (node.name === "import-file") imports.push(readImport(node));
-    else declarations.push(readDeclaration(node));
+    else declarations.push(readDeclaration(line));
   }
   return { imports, declarations };
 }
@@ -44,10 +46,22 @@ function child(node: Node, name: string): Node | undefined {
   return node.children.find((c) => c.name === name);
 }
 
-/** The content of each line in a list, with no documentation. */
+/** The lines in a list. A line is a statement and its documentation. */
 function lines(node: Node | undefined, listName: string): Node[] {
   const list = node && child(node, listName);
-  return list == null ? [] : parts(list).map((line) => part(line, 0));
+  return list == null ? [] : parts(list);
+}
+
+function content(line: Node): Node {
+  return part(line, 0);
+}
+
+function documentation(line: Node): string {
+  return line.children
+    .filter((c) => c.name === "docs" || c.name === "trailing-doc")
+    .flatMap((c) => c.findAll((n) => n.name === "doc"))
+    .map((doc) => doc.value.slice(3).trim())
+    .join("\n");
 }
 
 function span(node: Node): Span {
@@ -110,7 +124,7 @@ function readSignature(node: Node): Signature {
 }
 
 function readWires(node: Node | undefined): Wire[] {
-  return lines(node, "wire-lines").map((wire) => ({
+  return lines(node, "wire-lines").map(content).map((wire) => ({
     port: readPath(part(wire, 0)),
     filler: readPath(part(wire, 2)),
   }));
@@ -129,40 +143,48 @@ function readImport(node: Node): Import {
   return { names, from: { text: from.value.slice(1, -1), span: span(from) } };
 }
 
-function readDeclaration(node: Node): Declaration {
+/** In these declarations, the type comes before the name. */
+const TYPE_FIRST = new Set(["const", "signal", "embed"]);
+
+function readDeclaration(line: Node): Declaration {
+  const node = content(line);
+  const nameNode = part(node, TYPE_FIRST.has(node.name) ? 2 : 1);
+  return { name: name(nameNode), doc: documentation(line), span: span(node), ...readBody(node) };
+}
+
+function readBody(node: Node): DeclarationBody {
   const kind = node.name;
   switch (kind) {
     case "scalar":
-      return { kind, name: name(part(node, 1)) };
+      return { kind };
     case "data":
     case "oneof":
     case "event":
-      return { kind, name: name(part(node, 1)), fields: readFields(part(node, 2)) };
+      return { kind, fields: readFields(part(node, 2)) };
     case "enum": {
       const values = named(child(part(node, 2), "enum-values"), "enum-value");
-      return { kind, name: name(part(node, 1)), values: values.map((v) => name(part(v, 0))) };
+      return { kind, values: values.map((v) => name(part(v, 0))) };
     }
     case "const":
       return {
         kind,
         type: readType(part(node, 1)),
-        name: name(part(node, 2)),
         value: readLiteral(part(node, 4)),
       };
     case "lambda":
     case "function":
     case "action":
     case "tool":
-      return { kind, name: name(part(node, 1)), signature: readSignature(part(node, 2)) };
+    case "endpoint":
+      return { kind, signature: readSignature(part(node, 2)) };
     case "signal":
-      return { kind, type: readType(part(node, 1)), name: name(part(node, 2)) };
+      return { kind, type: readType(part(node, 1)) };
     case "port":
-      return { kind, name: name(part(node, 1)), shape: readPortShape(part(node, 2)) };
+      return { kind, shape: readPortShape(part(node, 2)) };
     case "embed":
       return {
         kind,
         type: readType(part(node, 1)),
-        name: name(part(node, 2)),
         wires: readWires(child(node, "wire-block")),
       };
     case "system":
@@ -171,22 +193,22 @@ function readDeclaration(node: Node): Declaration {
       const members = lines(part(node, 2), "agent-lines");
       return {
         kind,
-        name: name(part(node, 1)),
-        instructions: members.filter((m) => m.name === "instructions").map((m) => readPath(part(m, 1))),
-        tools: members.filter((m) => m.name === "tool").map(readDeclaration),
+        instructions: members.map(content).filter((m) => m.name === "instructions").map((m) => readPath(part(m, 1))),
+        tools: members.filter((m) => content(m).name === "tool").map(readDeclaration),
       };
     }
+    case "api":
+      return { kind, endpoints: lines(part(node, 2), "endpoint-lines").map(readDeclaration) };
     case "adapter": {
-      const members = lines(child(node, "adapter-block"), "adapter-lines");
+      const members = lines(child(node, "adapter-block"), "adapter-lines").map(content);
       return {
         kind,
-        name: name(part(node, 1)),
         port: readPath(part(node, 3)),
         uses: members.filter((m) => m.name === "uses").map((m) => readPath(part(m, 1))),
       };
     }
     case "assembly":
-      return { kind, name: name(part(node, 1)), wires: readWires(part(node, 2)) };
+      return { kind, wires: readWires(part(node, 2)) };
     default:
       throw new Error(`The grammar changed: ${kind} is not a known declaration.`);
   }
@@ -198,13 +220,15 @@ function readPortShape(node: Node): PortShape {
     : { kind: "members", members: lines(node, "port-lines").map(readDeclaration) };
 }
 
-function readSystem(node: Node): Declaration {
-  const members = lines(part(node, 2), "system-lines");
+const WIRING = new Set(["expose", "reaction"]);
+
+function readSystem(node: Node): DeclarationBody {
+  const lineNodes = lines(part(node, 2), "system-lines");
+  const members = lineNodes.map(content);
   return {
     kind: "system",
-    name: name(part(node, 1)),
     external: child(node, "external") != null,
-    members: members.filter((m) => m.name !== "expose" && m.name !== "reaction").map(readDeclaration),
+    members: lineNodes.filter((line) => !WIRING.has(content(line).name)).map(readDeclaration),
     exposures: members.filter((m) => m.name === "expose").map((m) => readPath(part(m, 1))),
     reactions: members
       .filter((m) => m.name === "reaction")

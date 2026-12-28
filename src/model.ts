@@ -47,26 +47,35 @@ export interface Literal {
   span: Span;
 }
 
-export type Declaration =
-  | { kind: "scalar"; name: Name }
-  | { kind: "data" | "oneof" | "event"; name: Name; fields: Field[] }
-  | { kind: "enum"; name: Name; values: Name[] }
-  | { kind: "const"; name: Name; type: TypeExpression; value: Literal }
-  | { kind: "lambda" | "function" | "action" | "tool"; name: Name; signature: Signature }
-  | { kind: "signal"; name: Name; type: TypeExpression }
-  | { kind: "port"; name: Name; shape: PortShape }
-  | { kind: "embed"; name: Name; type: TypeExpression; wires: Wire[] }
+interface Declared {
+  name: Name;
+  /** The text of the `///` comments. */
+  doc: string;
+  span: Span;
+}
+
+export type Declaration = Declared & DeclarationBody;
+
+export type DeclarationBody =
+  | { kind: "scalar" }
+  | { kind: "data" | "oneof" | "event"; fields: Field[] }
+  | { kind: "enum"; values: Name[] }
+  | { kind: "const"; type: TypeExpression; value: Literal }
+  | { kind: "lambda" | "function" | "action" | "tool" | "endpoint"; signature: Signature }
+  | { kind: "signal"; type: TypeExpression }
+  | { kind: "port"; shape: PortShape }
+  | { kind: "embed"; type: TypeExpression; wires: Wire[] }
   | {
       kind: "system";
-      name: Name;
       external: boolean;
       members: Declaration[];
       exposures: Path[];
       reactions: Reaction[];
     }
-  | { kind: "agent"; name: Name; instructions: Path[]; tools: Declaration[] }
-  | { kind: "adapter"; name: Name; port: Path; uses: Path[] }
-  | { kind: "assembly"; name: Name; wires: Wire[] };
+  | { kind: "agent"; instructions: Path[]; tools: Declaration[] }
+  | { kind: "api"; endpoints: Declaration[] }
+  | { kind: "adapter"; port: Path; uses: Path[] }
+  | { kind: "assembly"; wires: Wire[] };
 
 export type PortShape =
   | { kind: "call"; signature: Signature }

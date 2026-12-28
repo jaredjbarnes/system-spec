@@ -58,6 +58,10 @@ export class NameTable {
     }
   }
 
+  files(): string[] {
+    return [...this._files.keys()];
+  }
+
   topLevel(file: string): DeclaredSymbol[] {
     return [...(this._files.get(file)?.own.values() ?? [])];
   }
@@ -157,6 +161,8 @@ export function membersOf(declaration: Declaration): Declaration[] {
       return declaration.members;
     case "agent":
       return declaration.tools;
+    case "api":
+      return declaration.endpoints;
     case "port":
       return declaration.shape.kind === "members" ? declaration.shape.members : [];
     default:

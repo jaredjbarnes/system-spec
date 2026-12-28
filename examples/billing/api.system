@@ -1,0 +1,15 @@
+import { InvoiceId } from "./shared.system";
+import { Billing } from "./billing.system";
+import { BillingAssistant } from "./assistant.system";
+
+/// The public side of the product. It uses systems and agents to answer each request.
+api BillingApi {
+  /// Charges the customer for an invoice.
+  endpoint PayInvoice(InvoiceId id) returns (Billing.PayOutcome);
+
+  /// Asks the assistant a question.
+  endpoint Ask(string question) returns (string);
+}
+
+adapter PayEndpoint fulfills BillingApi.PayInvoice { uses Billing; }
+adapter AskEndpoint fulfills BillingApi.Ask { uses BillingAssistant; }

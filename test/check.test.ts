@@ -123,8 +123,12 @@ describe("embedded systems", () => {
   });
 });
 
-describe("agents and assemblies", () => {
+describe("agents, APIs and assemblies", () => {
   it.each([
+    ["duplicate-name", "api A { endpoint Go(); endpoint ^Go(); }"],
+    ["unknown-name", "api A { endpoint Go() returns (^Missing); }"],
+    ["unfilled-port", `api A { endpoint Go(); endpoint Stop(); } adapter GoAdapter fulfills A.Go;
+      assembly ^T { A.Go = GoAdapter; }`],
     ["wrong-value", "const int64 N = 1; agent A { instructions ^N; }"],
     ["unknown-name", "agent A { instructions ^Missing; }"],
     ["wrong-adapter", `${SHOP} agent A { tool Go(); } adapter GoAdapter fulfills A.Go;

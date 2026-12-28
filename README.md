@@ -1,11 +1,12 @@
 # system-spec
 
 system-spec is a definition language for technical systems. You define the data, the systems
-and the connections between them. A renderer will draw the definition as a map that you can
+and the connections between them. A renderer draws the definition as a map that you can
 traverse.
 
 **Status: draft.** The syntax is not final. A checker finds errors in the syntax, the names,
-the ports and the types. There is no renderer yet.
+the ports and the types. A renderer shows
+the map.
 
 ## The ideas
 
@@ -26,6 +27,8 @@ the ports and the types. There is no renderer yet.
 | `const` | A value with a name. |
 | `agent` | Instructions, and the tools that a model can use. |
 | `tool` | A port that is one call, for an agent. An adapter fulfills it. |
+| `api` | Endpoints that the outside can call. |
+| `endpoint` | A port that is one call, for an API. An adapter fulfills it. |
 | `assembly` | The adapter that each port gets, for example in production or in a test. |
 
 ## Decisions
@@ -51,10 +54,27 @@ the ports and the types. There is no renderer yet.
 15. An agent is not a system, because it is not deterministic. It has only instructions and
     tools. The tools show the possibilities.
 16. Instructions are constants. A `const` can hold text on many lines between `"""` marks.
+17. An agent and an API are edges. They use systems to answer their requests. An `api` has only
+    endpoints.
+18. The map is a hive of hexagons. An embedded system is a hive in a cell of its parent.
 
 ## The draft
 
 Read [`examples/billing`](examples/billing). Each file shows one part of the language.
+
+## The map
+
+```
+npm run dev
+SPEC_DIR=path/to/folder npm run dev
+```
+
+The first command shows `examples/billing`. The map changes when you save a file.
+
+- **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
+- **Inside:** embedded systems, data and functions.
+- Click a system to go into it. Click a cell to see its text and its adapters.
+- An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
 
 ## The grammar
 

@@ -40,6 +40,16 @@ export interface Problem {
  * Each mistake gives one problem. The problems are in the order of the files and the text.
  */
 export function check(sources: ReadonlyMap<string, string>): Problem[] {
+  return open(sources).problems;
+}
+
+export interface Workspace {
+  names: NameTable;
+  problems: Problem[];
+}
+
+/** Reads and checks a group of files. The names are available even if there are problems. */
+export function open(sources: ReadonlyMap<string, string>): Workspace {
   const problems: (Problem & { start: number })[] = [];
   const files = new Map<string, SystemFile>();
 
@@ -61,15 +71,18 @@ export function check(sources: ReadonlyMap<string, string>): Problem[] {
   }
 
   const order = [...sources.keys()];
-  return problems
+  const sorted = problems
     .sort((a, b) => order.indexOf(a.file) - order.indexOf(b.file) || a.start - b.start)
     .map(({ start: _, ...problem }) => problem);
+  return { names, problems: sorted };
 }
 
 type Report = (code: ProblemCode, span: Span, message: string) => void;
 type Kind = Symbol["kind"];
 
 const TYPE_KINDS: Kind[] = ["builtin", "scalar", "data", "enum", "oneof", "lambda"];
+/** The things that an adapter fulfills. */
+const ENTRY_KINDS: Kind[] = ["port", "tool", "endpoint"];
 const NUMBER_TYPES = new Set(["int32", "int64", "uint32", "uint64", "float", "double"]);
 
 class FileChecker {
@@ -126,6 +139,7 @@ class FileChecker {
       case "function":
       case "action":
       case "tool":
+      case "endpoint":
         return this._checkSignature(declaration.signature, scope);
       case "signal":
         return this._checkType(declaration.type, scope);
@@ -138,8 +152,10 @@ class FileChecker {
         return this._checkSystem(symbol, declaration);
       case "agent":
         return this._checkAgent(symbol, declaration);
+      case "api":
+        return this._checkMembers(symbol);
       case "adapter":
-        this._expect(declaration.port, scope, ["port", "tool"]);
+        this._expect(declaration.port, scope, ENTRY_KINDS);
         for (const path of declaration.uses) this._expect(path, scope, ["system", "agent"]);
         return;
       case "assembly":
@@ -326,7 +342,7 @@ class FileChecker {
 
   private _checkAssembly(assembly: DeclaredSymbol, { name, wires }: DeclarationOf<"assembly">): void {
     const filled = new Set<Symbol>();
-    // The systems and agents that this assembly runs. Each one needs all of its ports.
+    // The systems, agents and APIs that this assembly runs. Each one needs all of its ports.
     const parts = new Set<DeclaredSymbol>();
     for (const { port: portPath, filler } of wires) {
       const port = this._expectTopLevelPort(portPath, assembly.scope);
@@ -349,8 +365,8 @@ class FileChecker {
   }
 
   private _expectTopLevelPort(path: Path, scope: Scope): DeclaredSymbol | null {
-    const port = this._expect(path, scope, ["port", "tool"]);
-    if (port.kind !== "port" && port.kind !== "tool") return null;
+    const port = this._expect(path, scope, ENTRY_KINDS);
+    if (!isEntry(port)) return null;
     if (path.segments.map((segment) => segment.text).join(".") === port.fullName) return port;
     this._report("wrong-kind", path.span, "This port is in an embedded system. The parent system fills it.");
     return null;
@@ -363,7 +379,7 @@ class FileChecker {
 
   private _checkFilled(owner: DeclaredSymbol, filled: ReadonlySet<Symbol>, span: Span): void {
     for (const member of owner.members.values()) {
-      if ((member.kind === "port" || member.kind === "tool") && !filled.has(member)) {
+      if (isEntry(member) && !filled.has(member)) {
         this._report("unfilled-port", span, `Nothing fills ${member.fullName}.`);
       }
     }
@@ -379,6 +395,10 @@ class FileChecker {
       .map((embed) => this._names.embeddedSystem(embed))
       .some((inner) => inner != null && this._contains(inner, target, visited));
   }
+}
+
+export function isEntry(symbol: Symbol): symbol is DeclaredSymbol {
+  return ENTRY_KINDS.includes(symbol.kind);
 }
 
 function position(text: string, index: number): { line: number; column: number } {

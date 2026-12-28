@@ -69,7 +69,7 @@ adapter-body = adapter-block | end
 adapter = "adapter" + ws ~/ identifier + ws + "fulfills" + ws + path + ws? + adapter-body
 assembly = "assembly" + ws ~/ identifier + ws? + wire-block
 
-# Agents, and systems that contain systems
+# Agents and APIs, and systems that contain systems
 instructions = "instructions" + ws ~/ path + end
 tool = "tool" + ws ~/ identifier + ws? + signature + end
 agent-member = instructions | tool
@@ -77,6 +77,12 @@ agent-line = docs? + agent-member + trailing-doc?
 agent-lines = (agent-line, ws trim)+
 agent-block = open-brace + ws? + agent-lines? + ws? + close-brace
 agent = "agent" + ws ~/ identifier + ws? + agent-block
+
+endpoint = "endpoint" + ws ~/ identifier + ws? + signature + end
+endpoint-line = docs? + endpoint + trailing-doc?
+endpoint-lines = (endpoint-line, ws trim)+
+api-block = open-brace + ws? + endpoint-lines? + ws? + close-brace
+api = "api" + ws ~/ identifier + ws? + api-block
 
 embed-body = wire-block | end
 embed = "embed" + ws ~/ type + ws + identifier + ws? + embed-body
@@ -95,7 +101,7 @@ import-names = (identifier, comma trim)+
 import-block = open-brace + ws? + import-names + ws? + close-brace
 import-file = "import" + ws? ~/ import-block + ws? + "from" + ws? + string + end
 
-declaration = import-file | system | agent | adapter | assembly | data | enum | oneof | scalar | const | lambda | function
+declaration = import-file | system | agent | api | adapter | assembly | data | enum | oneof | scalar | const | lambda | function
 declaration-line = docs? + declaration + trailing-doc?
 declaration-lines = (declaration-line, ws trim)+
 file = ws? + declaration-lines + ws?
