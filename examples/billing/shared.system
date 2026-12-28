@@ -1,0 +1,10 @@
+// Data that more than one system uses.
+
+scalar CustomerId;
+scalar InvoiceId;
+
+/// An amount in one currency.
+data Money {
+  int64 minor_units;   /// For example, cents.
+  string currency;     /// An ISO 4217 code.
+}

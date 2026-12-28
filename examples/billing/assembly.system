@@ -1,0 +1,28 @@
+import { Billing } from "./billing.system";
+
+/// A system that we do not own.
+external system Stripe {
+  action CreateCharge(string customer, int64 amount) returns (string);
+}
+
+/// The class StripePayments fulfills the port Billing.Payments. It calls Stripe.
+adapter StripePayments fulfills Billing.Payments {
+  uses Stripe;
+  source "src/billing/stripe_payments.ts";
+}
+
+adapter FakePayments fulfills Billing.Payments;
+adapter PostgresInvoiceStore fulfills Billing.InvoiceStore;
+adapter InMemoryInvoiceStore fulfills Billing.InvoiceStore;
+
+// An assembly shows how the parts connect.
+
+assembly Production {
+  Billing.Payments = StripePayments;
+  Billing.InvoiceStore = PostgresInvoiceStore;
+}
+
+assembly Test {
+  Billing.Payments = FakePayments;
+  Billing.InvoiceStore = InMemoryInvoiceStore;
+}

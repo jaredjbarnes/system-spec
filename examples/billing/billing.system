@@ -1,0 +1,67 @@
+import { CustomerId, InvoiceId, Money } from "./shared.system";
+
+/// Owns the invoices and the payments for them.
+system Billing {
+
+  // Data
+
+  data Invoice {
+    key InvoiceId id;
+    CustomerId customer;
+    repeated LineItem lines;
+    InvoiceStatus status;
+    Money total;
+    optional timestamp paid_at;
+  }
+
+  data LineItem {
+    string description;
+    Money amount;
+  }
+
+  enum InvoiceStatus { DRAFT, ISSUED, PAID, VOID }
+
+  /// A failure is data. The caller sees each possible result.
+  oneof PayOutcome {
+    Invoice paid;
+    Declined declined;
+    NotFound not_found;
+  }
+
+  data Declined { string reason; }
+  data NotFound { InvoiceId id; }
+
+  // Actions
+
+  action IssueInvoice(CustomerId customer, repeated LineItem lines) returns (Invoice);
+  action PayInvoice(InvoiceId id) returns (PayOutcome);
+
+  // Broadcasts
+
+  /// Tells listeners one time. There is no value to read later.
+  event InvoicePaid {
+    InvoiceId id;
+    Money total;
+  }
+
+  /// Tells listeners about each change, and always has a current value.
+  signal Money outstanding_balance;
+
+  // Ports: what Billing needs, in the words of Billing
+
+  port Payments {
+    action Charge(CustomerId customer, Money amount) returns (ChargeOutcome);
+  }
+
+  port InvoiceStore {
+    action Find(InvoiceId id) returns (optional Invoice);
+    action Save(Invoice invoice);
+  }
+
+  oneof ChargeOutcome {
+    Charged charged;
+    Declined declined;
+  }
+
+  data Charged { string receipt; }
+}
