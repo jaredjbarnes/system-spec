@@ -130,3 +130,38 @@ describe("syntax failures", () => {
     });
   });
 });
+
+/** Shows how a condition nests. */
+function conditionTree(node: Node): string {
+  const parts = node.children.filter((child) => child.name !== "ws" && child.name !== "space");
+  if (node.name === "group") return conditionTree(parts[1]!);
+  if (node.name === "subscript") return conditionTree(parts[1]!);
+  if (node.name === "lookup") return `(${conditionTree(parts[0]!)} at ${conditionTree(parts[1]!)})`;
+  if (!node.hasChildren || node.name === "kinds" || node.name === "call") return node.value;
+  return `(${parts.map(conditionTree).join(node.name === "value-member" ? "" : " ")})`;
+}
+
+describe("conditions", () => {
+  it.each([
+    ["not a == b", "(not (a == b))"],
+    ["not a.b is C", "(not ((a.b) is C))"],
+    ["a or b and c", "(a or (b and c))"],
+    ["a and b or c", "((a and b) or c)"],
+    ["a and b and c", "((a and b) and c)"],
+    ["a implies b implies c", "(a implies (b implies c))"],
+    ["a implies b or c implies d", "(a implies ((b or c) implies d))"],
+    ["(a or b) and c", "((a or b) and c)"],
+    ["not (a or b) and c", "((not (a or b)) and c)"],
+    ["S.Invoice[a.id].total == n", "((((S.Invoice) at (a.id)).total) == n)"],
+    ["Invoice[id] is Draft | Void", "((Invoice at id) is Draft | Void)"],
+    ["notable and island", "(notable and island)"],
+    ["S.IsOpen(a, b) and c", "(S.IsOpen(a, b) and c)"],
+  ])("nests %s", (source, expected) => {
+    const rule = declarations(`data D { invariant ${source}; }`, "invariant")[0]!;
+    expect(conditionTree(rule.children.filter((n) => n.name !== "ws")[1]!)).toBe(expected);
+  });
+
+  it.each(["is Paid", "a == b == c", "a and", "a is", "not"])("refuses %s", (source) => {
+    expect(parse(`data D { invariant ${source}; }`).kind).toBe("syntax-failure");
+  });
+});

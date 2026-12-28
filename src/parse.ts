@@ -1,4 +1,5 @@
 import { Grammar, type Node, type Pattern } from "clarity-pattern-parser";
+import conditionGrammar from "./grammars/condition.cpat?raw";
 import systemGrammar from "./grammars/system.cpat?raw";
 import typeGrammar from "./grammars/type.cpat?raw";
 
@@ -17,10 +18,16 @@ export interface ParsedFile {
 
 export type ParseOutcome = ParsedFile | SyntaxFailure;
 
+const IMPORTS: Record<string, string> = {
+  "type.cpat": typeGrammar,
+  "condition.cpat": conditionGrammar,
+};
+
 export const patterns: Record<string, Pattern> = Grammar.parseString(systemGrammar, {
   resolveImportSync: (resource) => {
-    if (resource !== "type.cpat") throw new Error(`Unknown grammar import: ${resource}`);
-    return { resource, expression: typeGrammar };
+    const expression = IMPORTS[resource];
+    if (expression == null) throw new Error(`Unknown grammar import: ${resource}`);
+    return { resource, expression };
   },
 });
 

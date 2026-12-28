@@ -48,4 +48,26 @@ html, body, #root { height: 100%; margin: 0; }
 .legend { position: absolute; left: 16px; bottom: 12px; flex-wrap: wrap; }
 .source { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: #0f1320; color: #d5dcef; font: 12px/1.6 var(--spec-mono); }
 .adapter { border-left: 3px solid var(--spec-port); padding-left: 10px; }
+.exit { border-left: 3px solid #e5484d; padding-left: 10px; }
+.exit.is-outside { border-left-style: dashed; }
 .problem { border-left: 3px solid #e5484d; padding-left: 10px; }
+.problem.is-warning { border-left-color: #d9a21b; }
+
+.card { fill: #171c2b; stroke: var(--spec-data); stroke-width: 2; }
+.card-head { fill: var(--spec-data); }
+.card-title { fill: #fff; font: 600 15px var(--spec-mono); }
+.row-line { stroke: #ffffff14; }
+.row-name { fill: #e8ecf6; font: 600 13px var(--spec-mono); }
+.row-type { fill: #9aa5bf; font: 13px var(--spec-mono); }
+.row-key { fill: #ffcf7a; font: 600 11px system-ui, sans-serif; }
+.link-shape { fill: #2b2415; stroke: var(--spec-data); stroke-width: 1.5; }
+.link-name { fill: #fff; font: 600 13px var(--spec-mono); }
+.state-shape { fill: #17302e; stroke: var(--spec-signal); stroke-width: 2; }
+.state-shape.is-unmade { stroke-dasharray: 5 4; }
+.state-name { fill: #fff; font: 600 14px var(--spec-mono); }
+.start { fill: #e8ecf6; }
+.move { fill: none; stroke: #8391b3; stroke-width: 2; }
+.move.is-failure { stroke-dasharray: 5 4; stroke: #e5484d; }
+.move-label { fill: #d5dcef; font: 12px var(--spec-mono); paint-order: stroke; stroke: #0f1320; stroke-width: 4px; }
+.group-label { fill: #9aa5bf; font: 13px system-ui, sans-serif; }
+.is-active:hover > .link-shape, .is-active:focus-visible > .link-shape { stroke-width: 3; }

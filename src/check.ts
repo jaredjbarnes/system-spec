@@ -1,4 +1,5 @@
-import type { DeclarationOf, Field, Name, Path, Signature, Span, SystemFile, TypeExpression } from "./model";
+import { Conditions, termsOfCall, termsOfData } from "./condition";
+import type { Contract, DeclarationOf, Field, Name, Path, Signature, Span, SystemFile, TypeExpression } from "./model";
 import {
   type DeclaredSymbol,
   embeddedType,
@@ -11,7 +12,8 @@ import {
 } from "./name_table";
 import { parse } from "./parse";
 import { readFile } from "./read";
-import { Shapes } from "./shape";
+import { Shapes, signatureOf } from "./shape";
+import { movesOf, overlaps, valuesWithoutState } from "./states";
 
 export type ProblemCode =
   | "syntax"
@@ -25,10 +27,21 @@ export type ProblemCode =
   | "wrong-shape"
   | "unfilled-port"
   | "event-mismatch"
-  | "embed-cycle";
+  | "embed-cycle"
+  | "not-run"
+  | "wrong-function"
+  | "wrong-condition"
+  | "wrong-contract"
+  | "state-overlap"
+  | "state-gap"
+  | "unmade-state";
+
+/** A definition can be incomplete while a person writes it. This is a warning, not an error. */
+const WARNINGS = new Set<ProblemCode>(["unmade-state"]);
 
 export interface Problem {
   code: ProblemCode;
+  severity: "error" | "warning";
   message: string;
   file: string;
   line: number;
@@ -54,7 +67,7 @@ export function open(sources: ReadonlyMap<string, string>): Workspace {
   const files = new Map<string, SystemFile>();
 
   const reporterFor = (file: string): Report => (code, span, message) => {
-    problems.push({ code, message, file, start: span.start, ...position(sources.get(file)!, span.start) });
+    problems.push({ code, severity: WARNINGS.has(code) ? "warning" : "error", message, file, start: span.start, ...position(sources.get(file)!, span.start) });
   };
 
   for (const [file, text] of sources) {
@@ -87,12 +100,14 @@ const NUMBER_TYPES = new Set(["int32", "int64", "uint32", "uint64", "float", "do
 
 class FileChecker {
   private readonly _shapes: Shapes;
+  private readonly _conditions: Conditions;
 
   constructor(
     private readonly _names: NameTable,
     private readonly _report: Report,
   ) {
     this._shapes = new Shapes(_names);
+    this._conditions = new Conditions(_names, this._shapes, (span, message) => _report("wrong-condition", span, message));
   }
 
   checkImports(
@@ -128,6 +143,7 @@ class FileChecker {
       case "scalar":
         return;
       case "data":
+        return this._checkData(symbol, declaration);
       case "oneof":
       case "event":
         return this._checkFields(declaration.fields, scope);
@@ -137,14 +153,17 @@ class FileChecker {
         return this._checkConst(declaration, scope);
       case "lambda":
       case "function":
+        return this._checkPure(declaration, scope);
       case "action":
       case "tool":
       case "endpoint":
-        return this._checkSignature(declaration.signature, scope);
+        return this._checkCall(declaration.signature, declaration.contract, scope);
       case "signal":
         return this._checkType(declaration.type, scope);
       case "port":
-        if (declaration.shape.kind === "call") this._checkSignature(declaration.shape.signature, scope);
+        if (declaration.shape.kind === "call") {
+          this._checkCall(declaration.shape.signature, declaration.shape.contract, scope);
+        }
         return this._checkMembers(symbol);
       case "embed":
         return this._checkEmbed(symbol, declaration);
@@ -223,6 +242,77 @@ class FileChecker {
   private _checkSignature({ inputs, result }: Signature, scope: Scope): void {
     this._checkFields(inputs, scope);
     if (result != null) this._checkType(result, scope);
+  }
+
+  // ─── Rules ────────────────────────────────────────────────
+
+  private _checkData(data: DeclaredSymbol, declaration: DeclarationOf<"data">): void {
+    const { fields, keys, invariants, states } = declaration;
+    this._checkFields(fields, data.scope);
+    for (const key of keys.slice(1)) {
+      this._report("duplicate-name", key.span, `${data.fullName} already has the key ${keys[0]!.text}.`);
+    }
+    this._unique(states.map((state) => state.name));
+
+    const terms = termsOfData(data);
+    for (const condition of [...invariants, ...states.flatMap((state) => state.conditions)]) {
+      this._conditions.check(condition, terms);
+    }
+    if (states.length > 0) this._checkStates(data, declaration);
+  }
+
+  private _checkStates(data: DeclaredSymbol, { name, keys, states }: DeclarationOf<"data">): void {
+    const silent = new Conditions(this._names, this._shapes); // Each mistake is already reported.
+    for (const { first, second } of overlaps(silent, data)) {
+      this._report("state-overlap", second.name.span, `A value can be in ${first.name.text} and in ${second.name.text}.`);
+    }
+    for (const { subject, kind } of valuesWithoutState(silent, data)) {
+      this._report("state-gap", name.span, `No state of ${data.fullName} permits ${subject} to be ${kind}.`);
+    }
+    if (keys.length === 0) return; // Data with no key is not stored, so no action moves it.
+    const made = new Set(movesOf(this._names, data).map((move) => move.to));
+    for (const state of states) {
+      if (!made.has(state.name.text)) {
+        this._report("unmade-state", state.name.span, `No action makes ${data.name} ${state.name.text}.`);
+      }
+    }
+  }
+
+  private _checkPure({ kind, name, signature }: DeclarationOf<"lambda" | "function">, scope: Scope): void {
+    this._checkSignature(signature, scope);
+    if (signature.result == null) {
+      this._report("wrong-function", name.span, `A ${kind} must return a value, because it changes nothing.`);
+    }
+    for (const failure of signature.failures) {
+      this._report("wrong-function", failure.span, `A ${kind} is pure, so it cannot fail. Return a oneof or an optional value.`);
+    }
+  }
+
+  private _checkCall(signature: Signature, contract: Contract, scope: Scope): void {
+    this._checkSignature(signature, scope);
+    const failures = new Set<Symbol>();
+    for (const path of signature.failures) {
+      const failure = this._expect(path, scope, ["data"]);
+      if (failure.kind !== "unknown" && failures.has(failure)) {
+        this._report("duplicate-name", path.span, `${failure.fullName} is already in this list.`);
+      }
+      failures.add(failure);
+    }
+    const expectFailure = (path: Path) => {
+      const failure = this._resolve(path, scope);
+      if (failure.kind !== "unknown" && !failures.has(failure)) {
+        this._report("wrong-contract", path.span, `${failure.name} is not in the fails list.`);
+      }
+    };
+
+    for (const { failure, when } of contract.refusals) {
+      expectFailure(failure);
+      this._conditions.check(when, termsOfCall(signature, scope, false));
+    }
+    for (const { condition, after } of contract.guarantees) {
+      this._conditions.check(condition, termsOfCall(signature, scope, after == null));
+      if (after != null) expectFailure(after);
+    }
   }
 
   private _checkConst({ type, value }: DeclarationOf<"const">, scope: Scope): void {
@@ -313,7 +403,7 @@ class FileChecker {
       const port = portPath.segments.length === 1 ? system.members.get(first.text) : undefined;
       if (port?.kind !== "port") {
         this._report("unknown-name", portPath.span, `${system.fullName} has no port with this name.`);
-        this._expect(filler, embed.scope, ["adapter", "port"]);
+        this._expect(filler, embed.scope, ["adapter", "port", "action"]);
         continue;
       }
       this._fill(port, portPath, filled);
@@ -323,7 +413,13 @@ class FileChecker {
   }
 
   private _checkEmbedFiller(port: DeclaredSymbol, path: Path, parent: Scope): void {
-    const filler = this._expect(path, parent, ["adapter", "port"]);
+    const filler = this._expect(path, parent, ["adapter", "port", "action"]);
+    if (filler.kind === "action") {
+      const first = path.segments[0]!.text;
+      if (parent.kind !== "file" && parent.members.has(first)) return this._checkDirect(port, filler, path);
+      this._report("wrong-kind", path.span, `${filler.fullName} is not a part of this system. Use a port.`);
+      return;
+    }
     if (filler.kind === "adapter") return this._checkAdapterFor(port, filler, path);
     if (filler.kind !== "port") return;
     if (filler.scope !== parent) {
@@ -340,28 +436,46 @@ class FileChecker {
     this._report("wrong-adapter", path.span, `${adapter.fullName} fulfills ${fulfilled.symbol.fullName}, not ${port.fullName}.`);
   }
 
-  private _checkAssembly(assembly: DeclaredSymbol, { name, wires }: DeclarationOf<"assembly">): void {
+  /** An action can fill a port that is one call, when the shapes are equal. */
+  private _checkDirect(entry: DeclaredSymbol, action: DeclaredSymbol, path: Path): void {
+    const shape = signatureOf(entry.declaration) == null ? "{}" : this._shapes.call(entry);
+    if (this._shapes.agree(shape, this._shapes.call(action))) return;
+    this._report("wrong-shape", path.span, `${action.fullName} and ${entry.fullName} do not have the same shape. Use an adapter.`);
+  }
+
+  private _checkAssembly(assembly: DeclaredSymbol, { name, runs, wires }: DeclarationOf<"assembly">): void {
     const filled = new Set<Symbol>();
-    // The systems, agents and APIs that this assembly runs. Each one needs all of its ports.
-    const parts = new Set<DeclaredSymbol>();
-    for (const { port: portPath, filler } of wires) {
+    const joins: { path: Path; owner: DeclaredSymbol; used: DeclaredSymbol[] }[] = [];
+    for (const { port: portPath, filler: fillerPath } of wires) {
       const port = this._expectTopLevelPort(portPath, assembly.scope);
-      const adapter = this._expect(filler, assembly.scope, ["adapter"]);
-      if (port != null) {
-        this._fill(port, portPath, filled);
-        if (port.scope.kind !== "file") parts.add(port.scope);
-        if (adapter.kind === "adapter") this._checkAdapterFor(port, adapter, filler);
-      }
-      if (adapter.kind === "adapter" && adapter.declaration.kind === "adapter") {
-        for (const path of adapter.declaration.uses) {
-          const used = this._names.resolve(path, adapter.scope);
-          if (used.kind === "found" && (used.symbol.kind === "system" || used.symbol.kind === "agent")) {
-            parts.add(used.symbol);
-          }
-        }
+      const filler = this._expect(fillerPath, assembly.scope, ["adapter", "action"]);
+      if (port == null) continue;
+      this._fill(port, portPath, filled);
+      if (filler.kind === "adapter") this._checkAdapterFor(port, filler, fillerPath);
+      if (filler.kind === "action") this._checkDirect(port, filler, fillerPath);
+      if (port.scope.kind !== "file") {
+        joins.push({ path: portPath, owner: port.scope, used: partsUsedBy(this._names, fillerPath, assembly.scope) });
       }
     }
-    for (const part of parts) this._checkFilled(part, filled, name.span);
+
+    // The systems, agents and APIs that this assembly runs. Each one needs all of its ports.
+    const parts = new Set<Symbol>();
+    const add = (part: Symbol) => {
+      if (parts.has(part)) return;
+      parts.add(part);
+      for (const { owner, used } of joins) if (owner === part) used.forEach(add);
+      if (part.kind === "system") outsideUses(this._names, part).forEach(add);
+    };
+    for (const path of runs) {
+      const part = this._expect(path, assembly.scope, ["system", "agent", "api"]);
+      if (part.kind !== "unknown") add(part);
+    }
+    for (const { path, owner } of joins) {
+      if (!parts.has(owner)) this._report("not-run", path.span, `${name.text} does not run ${owner.fullName}.`);
+    }
+    for (const part of parts) {
+      if (part.kind !== "unknown" && part.kind !== "builtin") this._checkFilled(part, filled, name.span);
+    }
   }
 
   private _expectTopLevelPort(path: Path, scope: Scope): DeclaredSymbol | null {
@@ -395,6 +509,37 @@ class FileChecker {
       .map((embed) => this._names.embeddedSystem(embed))
       .some((inner) => inner != null && this._contains(inner, target, visited));
   }
+}
+
+/** The systems and agents that a filler uses: those of an adapter, or the owner of an action. */
+export function partsUsedBy(names: NameTable, filler: Path, scope: Scope): DeclaredSymbol[] {
+  const found = names.resolve(filler, scope);
+  if (found.kind !== "found") return [];
+  const { symbol } = found;
+  const paths =
+    symbol.kind === "adapter" && symbol.declaration.kind === "adapter"
+      ? symbol.declaration.uses.map((path) => ({ path, from: symbol.scope }))
+      : [{ path: { segments: filler.segments.slice(0, -1), span: filler.span }, from: scope }];
+  return paths.flatMap(({ path, from }) => {
+    const used = path.segments.length === 0 ? null : names.resolve(path, from);
+    if (used?.kind !== "found") return [];
+    return used.symbol.kind === "system" || used.symbol.kind === "agent" ? [used.symbol] : [];
+  });
+}
+
+/** The top-level systems that the adapters inside a system use. */
+function outsideUses(names: NameTable, system: DeclaredSymbol, visited = new Set<DeclaredSymbol>()): DeclaredSymbol[] {
+  if (visited.has(system)) return [];
+  visited.add(system);
+  const embeds = [...system.members.values()].filter((member) => member.kind === "embed");
+  const inner = embeds.map((embed) => names.embeddedSystem(embed)).filter((s) => s != null);
+  const used = embeds.flatMap(({ declaration }) =>
+    declaration.kind === "embed" ? declaration.wires.flatMap((wire) => partsUsedBy(names, wire.filler, system)) : [],
+  );
+  return [
+    ...used.filter((part) => !inner.includes(part)),
+    ...inner.flatMap((s) => outsideUses(names, s, visited)),
+  ];
 }
 
 export function isEntry(symbol: Symbol): symbol is DeclaredSymbol {

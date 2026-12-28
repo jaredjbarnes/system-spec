@@ -1,4 +1,4 @@
-import type { Field, Signature, TypeExpression } from "./model";
+import type { Declaration, Field, Signature, TypeExpression } from "./model";
 import type { DeclaredSymbol, NameTable, Scope } from "./name_table";
 import { fileOf } from "./name_table";
 
@@ -43,6 +43,12 @@ export class Shapes {
     }
   }
 
+  /** The shape of one call: an action, or a port, tool or endpoint that is one call. */
+  call(symbol: DeclaredSymbol): string | null {
+    const signature = signatureOf(symbol.declaration);
+    return signature && this._signature(signature, symbol.scope);
+  }
+
   port(port: DeclaredSymbol): string | null {
     if (port.declaration.kind !== "port") return null;
     const { shape } = port.declaration;
@@ -62,10 +68,12 @@ export class Shapes {
     return null;
   }
 
-  private _signature({ inputs, result }: Signature, scope: Scope): string | null {
+  private _signature({ inputs, result, failures }: Signature, scope: Scope): string | null {
     const from = this._fields(inputs, scope);
     const to = result == null ? "nothing" : this.type(result, scope);
-    return from != null && to != null ? `${from} => ${to}` : null;
+    const types = failures.map((path) => this.type({ kind: "named", path }, scope));
+    const fails = join(types.sort(), ", ", (text) => (text === "" ? "" : ` fails ${text}`));
+    return from != null && to != null && fails != null ? `${from} => ${to}${fails}` : null;
   }
 
   private _fields(fields: Field[], scope: Scope): string | null {
@@ -81,6 +89,11 @@ export class Shapes {
     const to = result == null ? "nothing" : this.type(result, scope);
     return from != null && to != null ? `${from} => ${to}` : null;
   }
+}
+
+export function signatureOf(declaration: Declaration): Signature | null {
+  if (declaration.kind === "port") return declaration.shape.kind === "call" ? declaration.shape.signature : null;
+  return "signature" in declaration ? declaration.signature : null;
 }
 
 function byName(first: Field, second: Field): number {

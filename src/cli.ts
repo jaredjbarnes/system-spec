@@ -16,8 +16,9 @@ const sources = new Map(
 );
 
 const problems = check(sources);
-for (const { file, line, column, code, message } of problems) {
-  console.log(`${join(folder, file)}:${line}:${column} ${code}: ${message}`);
+for (const { file, line, column, severity, code, message } of problems) {
+  console.log(`${join(folder, file)}:${line}:${column} ${severity} ${code}: ${message}`);
 }
-console.log(`${sources.size} files, ${problems.length} problems`);
-process.exitCode = problems.length === 0 ? 0 : 1;
+const errors = problems.filter((problem) => problem.severity === "error").length;
+console.log(`${sources.size} files, ${errors} errors, ${problems.length - errors} warnings`);
+process.exitCode = errors === 0 ? 0 : 1;

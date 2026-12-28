@@ -14,8 +14,9 @@ agent BillingAssistant {
   tool FindUnpaid(CustomerId customer) returns (repeated Billing.Invoice);
 
   /// Charges the customer for an invoice.
-  tool PayInvoice(InvoiceId id) returns (Billing.PayOutcome);
+  tool PayInvoice(InvoiceId id)
+    returns (Billing.Invoice)
+    fails (Billing.NotFound, Billing.AlreadyPaid, Billing.WrongStatus, Billing.Declined);
 }
 
 adapter FindUnpaidInvoices fulfills BillingAssistant.FindUnpaid { uses Billing; }
-adapter PayWithBilling fulfills BillingAssistant.PayInvoice { uses Billing; }

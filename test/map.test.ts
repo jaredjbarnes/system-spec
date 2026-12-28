@@ -27,15 +27,15 @@ system Billing { action Bill(); }
 adapter CartItems fulfills Checkout.Items { uses Cart; }
 adapter ShopBills fulfills Shop.Bills { uses Billing; }
 adapter FakeBills fulfills Shop.Bills;
-assembly Real { Shop.Bills = ShopBills; }
-assembly Demo { Shop.Bills = FakeBills; }`,
+assembly Real { run Shop; Shop.Bills = ShopBills; }
+assembly Demo { run Shop; Shop.Bills = FakeBills; }`,
   ],
   [
     "edge.system",
     `import { Shop } from "./shop.system";
 api Site { endpoint Buy(); }
 adapter BuyInShop fulfills Site.Buy { uses Shop; }
-assembly Web { Site.Buy = BuyInShop; Shop.Bills = NoBills; }
+assembly Web { run Site; Site.Buy = BuyInShop; Shop.Bills = NoBills; }
 adapter NoBills fulfills Shop.Bills;`,
   ],
 ]);
@@ -121,11 +121,42 @@ it("gives the details of a port", () => {
     kind: "port",
     doc: "",
     text: "port Bills { action Send(); }",
-    adapters: [
+    exits: [],
+    fillers: [
       { name: "ShopBills", uses: ["Billing"], assemblies: ["Real"] },
       { name: "FakeBills", uses: [], assemblies: ["Demo"] },
       { name: "NoBills", uses: [], assemblies: ["Web"] },
     ],
   });
   expect(detailsOf(names, SOURCES, symbolAt(names, [SHOP])!).doc).toBe("Sells things.");
+});
+
+it("gives the failures of an action and what causes them", () => {
+  const sources = new Map([["a.system", `data No {} data Busy {} system S {
+    action Go(int64 n) fails (No, Busy) { refuse No when n < 1; refuse No when n > 9; } }`]]);
+  const go = symbolAt(open(sources).names, ["a.system:S"])!.members.get("Go")!;
+  expect(detailsOf(open(sources).names, sources, go).exits).toEqual([
+    { failure: "No", when: ["n < 1", "n > 9"] },
+    { failure: "Busy", when: [] },
+  ]);
+});
+
+it("shows a direct wire as a connection", () => {
+  const sources = new Map([["a.system", `system S { action Go(); } api A { endpoint Go(); }
+    assembly T { run A; A.Go = S.Go; }`]]);
+  const direct = open(sources);
+  expect(direct.problems).toEqual([]);
+  expect(mapEdges(direct.names)).toEqual([{ from: "a.system:A", entry: "Go", to: "a.system:S" }]);
+  const entry = symbolAt(direct.names, ["a.system:A"])!.members.get("Go")!;
+  expect(detailsOf(direct.names, sources, entry).fillers).toEqual([{ name: "S.Go", uses: ["S"], assemblies: ["T"] }]);
+});
+
+it("links an embedded system that fills the port of a different one", () => {
+  const { names: inner } = open(new Map([["a.system", `system P { embed B b; embed C c { In = b.Go; } }
+    system B { action Go(); } system C { port In(); }`]]));
+  const parent = symbolAt(inner, ["a.system:P"])!;
+  expect(hiveLinks(inner, parent)).toEqual([{ from: "c", to: "b", kind: "wire" }]);
+  expect(side(neighborsOf(inner, ["a.system:P", "c"]).right)).toEqual([
+    { label: "b", address: ["a.system:P", "b"], cells: ["In"] },
+  ]);
 });

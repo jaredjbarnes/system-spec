@@ -3,7 +3,9 @@ import { BodyText, Button, Caption, HBody, Header, HStack, Page, SidebarEnd, The
 import { midnightStyleSheet } from "@j13b/ui/themes/midnight";
 import type { Problem } from "../../src/check";
 import type { Details } from "../../src/details";
-import type { Address } from "../../src/map";
+import { type Address, isData, symbolAt } from "../../src/map";
+import type { NameTable } from "../../src/name_table";
+import { DataView } from "./data_view";
 import type { MapPresenter } from "./map_presenter";
 import { FullMapView, SystemView } from "./map_view";
 
@@ -21,12 +23,9 @@ export function App({ presenter }: { presenter: MapPresenter }) {
           <VBody height="fill" className="map-area">
             {screen.kind === "loading" && <BodyText>The files load.</BodyText>}
             {screen.kind === "failed" && <BodyText>The files did not load. {screen.message}</BodyText>}
-            {screen.kind === "ready" &&
-              (screen.address.length === 0 ? (
-                <FullMapView names={screen.workspace.names} presenter={presenter} />
-              ) : (
-                <SystemView names={screen.workspace.names} presenter={presenter} address={screen.address} selected={screen.selected} />
-              ))}
+            {screen.kind === "ready" && (
+              <Place names={screen.workspace.names} presenter={presenter} address={screen.address} selected={screen.selected} />
+            )}
             <Legend />
           </VBody>
           {screen.kind === "ready" && (screen.details != null || screen.workspace.problems.length > 0) && (
@@ -43,6 +42,14 @@ export function App({ presenter }: { presenter: MapPresenter }) {
   );
 }
 
+/** The drawing of one place: the full map, a system, or data. */
+function Place(props: { names: NameTable; presenter: MapPresenter; address: Address; selected: string | null }) {
+  const symbol = symbolAt(props.names, props.address);
+  if (symbol == null) return <FullMapView names={props.names} presenter={props.presenter} />;
+  if (isData(symbol)) return <DataView names={props.names} presenter={props.presenter} data={symbol} />;
+  return <SystemView {...props} />;
+}
+
 function Breadcrumb({ address, presenter }: { address: Address; presenter: MapPresenter }) {
   const names = ["All systems", ...address.map((item) => item.slice(item.indexOf(":") + 1))];
   return names.map((name, i) => (
@@ -57,7 +64,7 @@ function Breadcrumb({ address, presenter }: { address: Address; presenter: MapPr
 
 function Problems({ problems }: { problems: Problem[] }) {
   return problems.map((problem) => (
-    <VStack key={`${problem.file}:${problem.line}:${problem.column}:${problem.message}`} className="problem" gap="2px">
+    <VStack key={`${problem.file}:${problem.line}:${problem.column}:${problem.message}`} className={`problem is-${problem.severity}`} gap="2px">
       <Caption>{`${problem.file}:${problem.line}:${problem.column}`}</Caption>
       <BodyText>{problem.message}</BodyText>
     </VStack>
@@ -72,11 +79,22 @@ function DetailsView({ details }: { details: Details }) {
         <Title size="sm">{details.name}</Title>
       </VStack>
       {details.doc !== "" && <BodyText>{details.doc}</BodyText>}
-      {details.adapters.map((adapter) => (
-        <VStack key={adapter.name} className="adapter" gap="2px">
-          <BodyText>{adapter.name}</BodyText>
-          {adapter.uses.length > 0 && <Caption>uses {adapter.uses.join(", ")}</Caption>}
-          {adapter.assemblies.length > 0 && <Caption>in {adapter.assemblies.join(", ")}</Caption>}
+      {details.exits.length > 0 && <Caption>This call can fail</Caption>}
+      {details.exits.map(({ failure, when }) => (
+        <VStack key={failure} className={`exit${when.length === 0 ? " is-outside" : ""}`} gap="2px">
+          <BodyText>{failure}</BodyText>
+          {when.length === 0 && <Caption>The caller cannot predict this.</Caption>}
+          {when.map((condition) => (
+            <Caption key={condition}>when {condition}</Caption>
+          ))}
+        </VStack>
+      ))}
+      {details.fillers.length > 0 && <Caption>Filled by</Caption>}
+      {details.fillers.map((filler) => (
+        <VStack key={filler.name} className="adapter" gap="2px">
+          <BodyText>{filler.name}</BodyText>
+          {filler.uses.length > 0 && <Caption>uses {filler.uses.join(", ")}</Caption>}
+          {filler.assemblies.length > 0 && <Caption>in {filler.assemblies.join(", ")}</Caption>}
         </VStack>
       ))}
       <pre className="source">{details.text}</pre>

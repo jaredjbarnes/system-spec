@@ -44,18 +44,13 @@ system Cart {
 
 /// Makes the invoice for a cart.
 system Checkout {
-  action Submit(CustomerId customer) returns (SubmitOutcome);
+  action Submit(CustomerId customer) returns (InvoiceId) fails (EmptyCart);
   event Completed { CustomerId customer; InvoiceId invoice; }
 
   port CartContents(CustomerId customer) returns (repeated Item);
 
   port Invoicing {
     action Issue(CustomerId customer, repeated Item items) returns (InvoiceId);
-  }
-
-  oneof SubmitOutcome {
-    InvoiceId submitted;
-    EmptyCart empty_cart;
   }
 
   data EmptyCart { CustomerId customer; }

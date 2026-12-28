@@ -7,4 +7,6 @@ scalar InvoiceId;
 data Money {
   int64 minor_units;   /// For example, cents.
   string currency;     /// An ISO 4217 code.
+
+  invariant minor_units >= 0;
 }

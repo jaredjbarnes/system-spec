@@ -1,5 +1,7 @@
 import type { Node } from "clarity-pattern-parser";
 import type {
+  Condition,
+  Contract,
   Declaration,
   DeclarationBody,
   Field,
@@ -10,8 +12,10 @@ import type {
   PortShape,
   Signature,
   Span,
+  State,
   SystemFile,
   TypeExpression,
+  Value,
   Wire,
 } from "./model";
 
@@ -29,7 +33,7 @@ export function readFile(tree: Node): SystemFile {
 
 // ─── Tree helpers ───────────────────────────────────────────
 
-const SILENT = new Set(["ws", "docs", "trailing-doc", "key", "end", "external"]);
+const SILENT = new Set(["ws", "space", "docs", "trailing-doc", "key", "end", "external"]);
 
 /** The children that have a meaning, in the order of the grammar. */
 function parts(node: Node): Node[] {
@@ -106,6 +110,11 @@ function named(node: Node | undefined, childName: string): Node[] {
   return node?.children.filter((c) => c.name === childName) ?? [];
 }
 
+/** The items in a list with dividers. */
+function listed(node: Node | undefined): Node[] {
+  return node == null ? [] : parts(node).filter((item) => item.name !== "comma");
+}
+
 function readResult(node: Node): TypeExpression | null {
   const returns = child(node, "returns");
   return returns == null ? null : readType(part(returns, 2));
@@ -120,19 +129,103 @@ function readFields(block: Node): Field[] {
 }
 
 function readSignature(node: Node): Signature {
-  return { inputs: named(child(node, "params"), "param").map(readField), result: readResult(node) };
+  const result = child(node, "result-part");
+  const fails = child(node, "failure-part");
+  return {
+    inputs: named(child(node, "params"), "param").map(readField),
+    result: result == null ? null : readResult(result),
+    failures: fails == null ? [] : listed(part(part(fails, 0), 2)).map(readPath),
+  };
 }
 
-function readWires(node: Node | undefined): Wire[] {
-  return lines(node, "wire-lines").map(content).map((wire) => ({
-    port: readPath(part(wire, 0)),
-    filler: readPath(part(wire, 2)),
-  }));
+function readWire(node: Node): Wire {
+  return { port: readPath(part(node, 0)), filler: readPath(part(node, 2)) };
 }
 
 function readLiteral(node: Node): Literal {
   const kind = node.name === "number" ? "number" : node.name.endsWith("string") ? "string" : "boolean";
   return { kind, text: node.value, span: span(node) };
+}
+
+// ─── Conditions ─────────────────────────────────────────────
+
+function readValue(node: Node): Value {
+  const at = span(node);
+  switch (node.name) {
+    case "word":
+      return { kind: "name", name: name(node), span: at };
+    case "value-member":
+      return { kind: "member", of: readValue(part(node, 0)), name: name(part(node, 2)), span: at };
+    case "lookup":
+      return { kind: "lookup", of: readValue(part(node, 0)), key: readValue(part(part(node, 1), 1)), span: at };
+    case "call":
+      return {
+        kind: "call",
+        function: readPath(part(node, 0)),
+        inputs: listed(child(node, "arguments")).map(readValue),
+        span: at,
+      };
+    default:
+      return { kind: "literal", literal: readLiteral(node), span: at };
+  }
+}
+
+function readCondition(node: Node): Condition {
+  const at = span(node);
+  switch (node.name) {
+    case "group":
+      return readCondition(part(node, 1));
+    case "kind-test":
+      return {
+        kind: "is",
+        value: readValue(part(node, 0)),
+        negated: child(node, "negation") != null,
+        kinds: named(child(node, "kinds"), "identifier").map(name),
+        span: at,
+      };
+    case "comparison":
+      return {
+        kind: "comparison",
+        left: readValue(part(node, 0)),
+        operator: part(node, 1).value,
+        right: readValue(part(node, 2)),
+        span: at,
+      };
+    case "not-condition":
+      return { kind: "not", of: readCondition(part(node, 1)), span: at };
+    case "and-condition":
+      return { kind: "and", left: readCondition(part(node, 0)), right: readCondition(part(node, 2)), span: at };
+    case "or-condition":
+      return { kind: "or", left: readCondition(part(node, 0)), right: readCondition(part(node, 2)), span: at };
+    case "implies-condition":
+      return { kind: "implies", left: readCondition(part(node, 0)), right: readCondition(part(node, 2)), span: at };
+    default:
+      return { kind: "value", value: readValue(node), span: at };
+  }
+}
+
+function readState(line: Node): State {
+  const node = content(line);
+  return {
+    name: name(part(node, 1)),
+    doc: documentation(line),
+    conditions: lines(node, "state-lines").map((condition) => readCondition(part(condition, 0))),
+  };
+}
+
+function readContract(node: Node): Contract {
+  const clauses = lines(child(node, "contract"), "clause-lines").map(content);
+  return {
+    refusals: clauses
+      .filter((clause) => clause.name === "refuse")
+      .map((clause) => ({ failure: readPath(part(clause, 1)), when: readCondition(part(clause, 3)) })),
+    guarantees: clauses
+      .filter((clause) => clause.name === "ensure")
+      .map((clause) => {
+        const after = child(clause, "after");
+        return { condition: readCondition(part(clause, 1)), after: after == null ? null : readPath(part(after, 1)) };
+      }),
+  };
 }
 
 // ─── Declarations ───────────────────────────────────────────
@@ -157,7 +250,18 @@ function readBody(node: Node): DeclarationBody {
   switch (kind) {
     case "scalar":
       return { kind };
-    case "data":
+    case "data": {
+      const members = lines(part(node, 2), "data-lines");
+      const fields = members.filter((line) => line.name === "field-line");
+      const rules = members.filter((line) => line.name !== "field-line");
+      return {
+        kind,
+        fields: fields.map(readField),
+        keys: fields.filter((line) => child(line, "key") != null).map((line) => readField(line).name),
+        invariants: rules.map(content).filter((r) => r.name === "invariant").map((r) => readCondition(part(r, 1))),
+        states: rules.filter((line) => content(line).name === "state").map(readState),
+      };
+    }
     case "oneof":
     case "event":
       return { kind, fields: readFields(part(node, 2)) };
@@ -173,10 +277,11 @@ function readBody(node: Node): DeclarationBody {
       };
     case "lambda":
     case "function":
+      return { kind, signature: readSignature(part(node, 2)) };
     case "action":
     case "tool":
     case "endpoint":
-      return { kind, signature: readSignature(part(node, 2)) };
+      return { kind, signature: readSignature(part(node, 2)), contract: readContract(node) };
     case "signal":
       return { kind, type: readType(part(node, 1)) };
     case "port":
@@ -185,7 +290,7 @@ function readBody(node: Node): DeclarationBody {
       return {
         kind,
         type: readType(part(node, 1)),
-        wires: readWires(child(node, "wire-block")),
+        wires: lines(child(node, "wire-block"), "wire-lines").map(content).map(readWire),
       };
     case "system":
       return readSystem(node);
@@ -207,8 +312,14 @@ function readBody(node: Node): DeclarationBody {
         uses: members.filter((m) => m.name === "uses").map((m) => readPath(part(m, 1))),
       };
     }
-    case "assembly":
-      return { kind, wires: readWires(part(node, 2)) };
+    case "assembly": {
+      const members = lines(part(node, 2), "assembly-lines").map(content);
+      return {
+        kind,
+        runs: members.filter((m) => m.name === "run").map((m) => readPath(part(m, 1))),
+        wires: members.filter((m) => m.name === "wire").map(readWire),
+      };
+    }
     default:
       throw new Error(`The grammar changed: ${kind} is not a known declaration.`);
   }
@@ -216,7 +327,7 @@ function readBody(node: Node): DeclarationBody {
 
 function readPortShape(node: Node): PortShape {
   return node.name === "port-call"
-    ? { kind: "call", signature: readSignature(part(node, 0)) }
+    ? { kind: "call", signature: readSignature(part(node, 0)), contract: readContract(node) }
     : { kind: "members", members: lines(node, "port-lines").map(readDeclaration) };
 }
 

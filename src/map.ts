@@ -1,3 +1,4 @@
+import { isEntry, partsUsedBy } from "./check";
 import type { Path } from "./model";
 import { type DeclaredSymbol, fileOf, membersOf, type NameTable } from "./name_table";
 
@@ -80,13 +81,26 @@ export function mapEdges(names: NameTable): MapEdge[] {
 
 // ─── One system ─────────────────────────────────────────────
 
-/** The system, agent or API at an address, or null when the address has no target. */
+/** Data has its own place, which shows its fields and its states. */
+const DATA_KINDS = ["data", "oneof", "enum"];
+
+export function isData(symbol: DeclaredSymbol): boolean {
+  return DATA_KINDS.includes(symbol.kind);
+}
+
+/** The place of a declaration on the map. */
+export function addressOf(symbol: DeclaredSymbol): Address {
+  return symbol.scope.kind === "file" ? [rootId(symbol)] : [...addressOf(symbol.scope), symbol.name];
+}
+
+/** The declaration at an address, or null when the address has no target. */
 export function symbolAt(names: NameTable, address: Address): DeclaredSymbol | null {
   const [root, ...embeds] = address;
   let symbol = declared(names).find((s) => rootId(s) === root) ?? null;
   for (const name of embeds) {
-    const embed = symbol?.members.get(name);
-    symbol = embed?.kind === "embed" ? names.embeddedSystem(embed) : null;
+    const member = symbol?.members.get(name);
+    if (member == null) return null;
+    symbol = member.kind === "embed" ? names.embeddedSystem(member) : isData(member) ? member : null;
   }
   return symbol;
 }
@@ -175,21 +189,52 @@ function embedNeighbors(names: NameTable, address: Address): Neighbors {
 export interface Connection {
   entry: DeclaredSymbol;
   owner: DeclaredSymbol;
-  adapter: DeclaredSymbol;
   used: DeclaredSymbol;
 }
 
-/** Each use of a system or an agent, through an adapter. */
+/** Each use of a system or an agent, through an adapter or a direct wire. */
 export function connections(names: NameTable): Connection[] {
-  return adapters(names).flatMap(({ entry, adapter }) => {
+  return fillers(names).flatMap(({ entry, uses }) => {
     const owner = entry.scope;
-    if (owner.kind === "file") return [];
-    return usedBy(names, adapter).map((used) => ({ entry, owner, adapter, used }));
+    return owner.kind === "file" ? [] : uses.map((used) => ({ entry, owner, used }));
   });
 }
 
-/** Each adapter, and the port, tool or endpoint that it fulfills. */
-export function adapters(names: NameTable): { entry: DeclaredSymbol; adapter: DeclaredSymbol }[] {
+/** An adapter for a port, tool or endpoint, or an action that fills it directly. */
+export interface Filler {
+  entry: DeclaredSymbol;
+  filler: DeclaredSymbol;
+  uses: DeclaredSymbol[];
+  /** The assemblies that connect it. */
+  assemblies: string[];
+}
+
+export function fillers(names: NameTable): Filler[] {
+  const found = adapters(names).map(({ entry, adapter }): Filler => ({
+    entry,
+    filler: adapter,
+    uses: usedBy(names, adapter),
+    assemblies: [],
+  }));
+  for (const assembly of declared(names)) {
+    if (assembly.declaration.kind !== "assembly") continue;
+    for (const wire of assembly.declaration.wires) {
+      const entry = find(names, wire.port, assembly.scope);
+      const symbol = find(names, wire.filler, assembly.scope);
+      if (entry == null || symbol == null || !isEntry(entry)) continue;
+      let item = found.find((f) => f.entry === entry && f.filler === symbol);
+      if (item == null) {
+        if (symbol.kind !== "action") continue; // The check reports an adapter for a different port.
+        item = { entry, filler: symbol, uses: partsUsedBy(names, wire.filler, assembly.scope), assemblies: [] };
+        found.push(item);
+      }
+      item.assemblies.push(assembly.name);
+    }
+  }
+  return found;
+}
+
+function adapters(names: NameTable): { entry: DeclaredSymbol; adapter: DeclaredSymbol }[] {
   return declared(names).flatMap((adapter) => {
     if (adapter.declaration.kind !== "adapter") return [];
     const entry = find(names, adapter.declaration.port, adapter.scope);
@@ -197,7 +242,7 @@ export function adapters(names: NameTable): { entry: DeclaredSymbol; adapter: De
   });
 }
 
-export function usedBy(names: NameTable, adapter: DeclaredSymbol): DeclaredSymbol[] {
+function usedBy(names: NameTable, adapter: DeclaredSymbol): DeclaredSymbol[] {
   if (adapter.declaration.kind !== "adapter") return [];
   return adapter.declaration.uses.map((path) => find(names, path, adapter.scope)).filter((s) => s != null);
 }
@@ -224,6 +269,10 @@ function wireTargets(
     const symbol = find(names, filler, parent);
     if (symbol == null) return [];
     if (symbol.kind === "port") return [{ port: portName, symbol, cell: symbol.name }];
+    if (symbol.kind === "action") {
+      const cell = filler.segments[0]!.text;
+      return [{ port: portName, symbol: parent.members.get(cell) ?? symbol, cell }];
+    }
     return usedBy(names, symbol).map((used) => {
       const sibling = embedsOf(parent).find((e) => names.embeddedSystem(e) === used);
       return { port: portName, symbol: used, cell: sibling?.name ?? null };

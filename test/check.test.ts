@@ -55,6 +55,15 @@ describe("correct files", () => {
     ["an event with more fields than the action needs", {
       "a.system": "system P { event E { string id; int64 n; } on E do Do; action Do(string id); }",
     }],
+    ["a wire with no adapter, when the shapes are equal", {
+      "a.system": `data No {} system S { action Go(int64 n) returns (bool) fails (No); }
+        api A { endpoint Go(int64 n) returns (bool) fails (No); }
+        assembly T { run A; A.Go = S.Go; }`,
+    }],
+    ["an embedded system that fills the port of a different one", {
+      "a.system": `system P { embed B b; embed C c { In = b.Go; } }
+        system B { action Go(); } system C { port In(); }`,
+    }],
   ])("accepts %s", (_, sources) => {
     expect(found(sources)).toEqual([]);
   });
@@ -128,16 +137,128 @@ describe("agents, APIs and assemblies", () => {
     ["duplicate-name", "api A { endpoint Go(); endpoint ^Go(); }"],
     ["unknown-name", "api A { endpoint Go() returns (^Missing); }"],
     ["unfilled-port", `api A { endpoint Go(); endpoint Stop(); } adapter GoAdapter fulfills A.Go;
-      assembly ^T { A.Go = GoAdapter; }`],
+      assembly ^T { run A; A.Go = GoAdapter; }`],
     ["wrong-value", "const int64 N = 1; agent A { instructions ^N; }"],
     ["unknown-name", "agent A { instructions ^Missing; }"],
     ["wrong-adapter", `${SHOP} agent A { tool Go(); } adapter GoAdapter fulfills A.Go;
-      assembly T { Shop.Pay = ^GoAdapter; }`],
+      assembly T { run Shop; Shop.Pay = ^GoAdapter; }`],
     ["unfilled-port", `${SHOP} agent A { tool Go(); tool Stop(); } adapter GoAdapter fulfills A.Go;
-      assembly ^T { A.Go = GoAdapter; }`],
+      assembly ^T { run A; A.Go = GoAdapter; }`],
     ["unfilled-port", `${SHOP} agent A { tool Go(); } adapter GoAdapter fulfills A.Go { uses Shop; }
-      assembly ^T { A.Go = GoAdapter; }`],
+      assembly ^T { run A; A.Go = GoAdapter; }`],
     ["wrong-kind", `system P { embed C c { In = CIn; } expose c; } system C { port In(); } adapter CIn fulfills C.In;
       assembly T { ^P.c.In = CIn; }`],
   ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("run", () => {
+  const TWO = `system S { port Out(); } api A { endpoint Go(); }
+    adapter GoInS fulfills A.Go { uses S; } adapter Real fulfills S.Out;`;
+
+  it("needs only the starting points", () => {
+    expect(found({ "a.system": `${TWO} assembly T { run A; A.Go = GoInS; S.Out = Real; }` })).toEqual([]);
+  });
+
+  it.each([
+    ["unfilled-port", `${TWO} assembly ^T { run S; }`],
+    ["unfilled-port", `${TWO} assembly ^T { run A; A.Go = GoInS; }`],
+    ["not-run", `${TWO} assembly T { run S; S.Out = Real; ^A.Go = GoInS; }`],
+    ["wrong-kind", `${TWO} assembly T { run ^Real; }`],
+    ["unfilled-port", `system S { port Out(); } system B {} system C { port In(); } system P { embed C c { In = InS; } }
+      adapter InS fulfills C.In { uses S; } assembly ^T { run P; }`],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("direct wires", () => {
+  it.each([
+    ["wrong-shape", `system S { action Go(string n); } api A { endpoint Go(int64 n); }
+      assembly T { run A; A.Go = ^S.Go; }`],
+    ["wrong-shape", `data No {} system S { action Go() fails (No); } api A { endpoint Go(); }
+      assembly T { run A; A.Go = ^S.Go; }`],
+    ["wrong-shape", `system S { action Go(); } system P { port Many { action Go(); } }
+      assembly T { run P; P.Many = ^S.Go; }`],
+    ["wrong-kind", "system S { action Go(); } system P { embed C c { In = ^S.Go; } } system C { port In(); }"],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("functions and failures", () => {
+  it.each([
+    ["wrong-function", "function ^F(int64 n);"],
+    ["wrong-function", "lambda ^F();"],
+    ["wrong-function", "data No {} function F() returns (bool) fails (^No);"],
+    ["unknown-name", "system S { action Go() fails (^No); }"],
+    ["wrong-kind", "scalar No; system S { action Go() fails (^No); }"],
+    ["duplicate-name", "data No {} system S { action Go() fails (No, ^No); }"],
+    ["wrong-contract", "data No {} data Other {} system S { action Go() fails (No) { refuse ^Other when 1 == 1; } }"],
+    ["wrong-contract", "data No {} system S { action Go() { ensure 1 == 1 after ^No; } }"],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+const DOC = `
+  enum Status { OPEN, DONE }
+  function Size(string text) returns (int64);
+  const int64 MAX = 10;
+  data No {}
+`;
+
+/** One data declaration, with an action that uses it. */
+function withRule(rule: string, clause = ""): string {
+  return `${DOC} data Doc { key string id; Status status; optional timestamp done_at; int64 size; string text;
+    repeated string tags; ${rule} }
+    system S { action Go(string id, int64 n) returns (Doc) fails (No) { ${clause} } }`;
+}
+
+describe("conditions", () => {
+  it.each([
+    "size == Size(text)", "size <= MAX", "size == 1.5", "done_at is present", "tags is not empty", "text is empty",
+    "status is OPEN | DONE", "status is DONE implies done_at is present", "not size == 3 and (size > 1 or size < 0)",
+  ])("accepts the invariant %s", (rule) => {
+    expect(found({ "a.system": withRule(`invariant ${rule};`) })).toEqual([]);
+  });
+
+  it.each([
+    "size == ^Missing", "size == Size(^size)", "size == ^Size()", "size == ^S.Go(text)", "^size == text",
+    "^text < text", "size is ^present", "size is ^empty", "status is ^MISSING", "status is OPEN | ^MISSING",
+    "^size", "size == ^Status", "text.^length == 3",
+  ])("reports the invariant %s", (rule) => expectProblem("wrong-condition", withRule(`invariant ${rule};`)));
+
+  it.each([
+    "refuse No when Doc[id] is missing;", "refuse No when Doc[id].size == n;", "ensure result.size == n;",
+    "ensure Doc[result.id] == result;",
+  ])("accepts the clause %s", (clause) => {
+    expect(found({ "a.system": withRule("", clause) })).toEqual([]);
+  });
+
+  it.each([
+    "refuse No when Doc[^n] is missing;", "refuse No when ^No[id] is missing;", "refuse No when ^id[n] is missing;",
+    "refuse No when ^result.size == n;", "ensure ^result.size == n after No;", "refuse No when Doc[id] is ^Open;",
+  ])("reports the clause %s", (clause) => expectProblem("wrong-condition", withRule("", clause)));
+});
+
+describe("states", () => {
+  const data = (states: string) => `enum Status { OPEN, DONE } data D { Status status; optional string note; int64 n; ${states} }`;
+
+  it.each([
+    ["state-overlap", data("state A { status is OPEN | DONE; } state ^B { note is present; }")],
+    ["state-overlap", data("state A { status is OPEN | DONE; } state ^B { status is not OPEN; }")],
+    ["state-gap", `enum Status { OPEN, DONE } data ^D { Status status; state A { status is OPEN; } }`],
+    ["duplicate-name", data("state A { status is OPEN; } state ^A { status is DONE; }")],
+    ["duplicate-name", "data D { key string a; key string ^b; }"],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+
+  it("does not claim an overlap that it cannot prove", () => {
+    expect(found({ "a.system": data("state A { status is OPEN | DONE; n > 0; } state B { status is OPEN | DONE; n < 1; }") })).toEqual([]);
+  });
+
+  it("warns about a state that no action makes", () => {
+    const text = `enum Status { OPEN, DONE }
+data D { key string id; Status status;
+state Open { status is OPEN; }
+state Done { status is DONE; } }
+system S { action Make() returns (D) { ensure result is Open; } }`;
+    const problems = check(new Map([["a.system", text]]));
+    expect(problems.map(({ line, code, severity }) => ({ line, code, severity }))).toEqual([
+      { line: 4, code: "unmade-state", severity: "warning" },
+    ]);
+  });
 });

@@ -1,7 +1,10 @@
 import {
   type Address,
+  addressOf,
+  type HiveCell,
   hiveCells,
   hiveLinks,
+  isData,
   type MapEdge,
   mapEdges,
   mapNodes,
@@ -10,6 +13,7 @@ import {
   symbolAt,
 } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
+import { Canvas, Line } from "./canvas";
 import { HiveView } from "./hive_view";
 import {
   FOCUS_CELL_RADIUS,
@@ -69,6 +73,12 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
   const places = placeNeighbors(neighbors, radius);
   const reach = radius + FOCUS_CELL_RADIUS;
 
+  const onCell = (cell: HiveCell) => {
+    if (cell.inner != null) presenter.open([...address, cell.name]);
+    else if (isData(cell.symbol)) presenter.open(addressOf(cell.symbol));
+    else presenter.select(cell.name);
+  };
+
   const neighbor = (side: "left" | "right", item: Neighbor) => {
     const place = places.get(`${side}:${item.id}`)!;
     return (
@@ -105,7 +115,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
         radius={radius}
         handlers={{
           selected,
-          onCell: (cell) => (cell.inner == null ? presenter.select(cell.name) : presenter.open([...address, cell.name])),
+          onCell,
         }}
       />
       {hiveLinks(names, owner).map(({ from, to, kind }) => (
@@ -162,19 +172,6 @@ function Door(props: {
   );
 }
 
-/** A smooth line through the points, from left to right. */
-function Line({ points }: { points: Point[] }) {
-  const [start, ...rest] = points;
-  let previous = start!;
-  let path = `M${previous.x},${previous.y}`;
-  for (const point of rest) {
-    const bend = Math.max(30, Math.abs(point.x - previous.x) / 2);
-    path += ` C${previous.x + bend},${previous.y} ${point.x - bend},${point.y} ${point.x},${point.y}`;
-    previous = point;
-  }
-  return <path className="line" markerEnd="url(#arrow)" d={path} />;
-}
-
 function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: "wire" | "reaction" }) {
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const step = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
@@ -189,27 +186,5 @@ function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: "wire" | 
       markerEnd={`url(#arrow-${kind})`}
       d={`M${start.x},${start.y} Q${middle.x},${middle.y} ${end.x},${end.y}`}
     />
-  );
-}
-
-/** Scales the drawing to the space that is available. */
-function Canvas({ points, margin, children }: { points: Point[]; margin: number; children: React.ReactNode }) {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const left = Math.min(...xs) - margin;
-  const top = Math.min(...ys) - margin;
-  const width = Math.max(...xs) + margin - left;
-  const height = Math.max(...ys) + margin - top;
-  return (
-    <svg className="map" viewBox={`${left} ${top} ${width} ${height}`} role="group" aria-label="Map">
-      <defs>
-        {["arrow", "arrow-wire", "arrow-reaction"].map((id) => (
-          <marker key={id} id={id} className={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z" />
-          </marker>
-        ))}
-      </defs>
-      {children}
-    </svg>
   );
 }

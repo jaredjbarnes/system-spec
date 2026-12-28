@@ -29,6 +29,39 @@ export interface Field {
 export interface Signature {
   inputs: Field[];
   result: TypeExpression | null;
+  /** The failures that a caller must handle. Each one is data. */
+  failures: Path[];
+}
+
+export type Value = { span: Span } & (
+  | { kind: "name"; name: Name }
+  | { kind: "member"; of: Value; name: Name }
+  /** The stored data with a key: `Invoice[id]`. */
+  | { kind: "lookup"; of: Value; key: Value }
+  | { kind: "call"; function: Path; inputs: Value[] }
+  | { kind: "literal"; literal: Literal }
+);
+
+export type Condition = { span: Span } & (
+  | { kind: "is"; value: Value; negated: boolean; kinds: Name[] }
+  | { kind: "comparison"; operator: string; left: Value; right: Value }
+  | { kind: "not"; of: Condition }
+  | { kind: "and" | "or" | "implies"; left: Condition; right: Condition }
+  | { kind: "value"; value: Value }
+);
+
+/** A set of values that go together. All the conditions are true at the same time. */
+export interface State {
+  name: Name;
+  doc: string;
+  conditions: Condition[];
+}
+
+/** What a call promises. A refusal occurs before the call changes data or sends an event. */
+export interface Contract {
+  refusals: { failure: Path; when: Condition }[];
+  /** `after` is null when the condition is true after success. */
+  guarantees: { condition: Condition; after: Path | null }[];
 }
 
 export interface Wire {
@@ -58,10 +91,12 @@ export type Declaration = Declared & DeclarationBody;
 
 export type DeclarationBody =
   | { kind: "scalar" }
-  | { kind: "data" | "oneof" | "event"; fields: Field[] }
+  | { kind: "data"; fields: Field[]; keys: Name[]; invariants: Condition[]; states: State[] }
+  | { kind: "oneof" | "event"; fields: Field[] }
   | { kind: "enum"; values: Name[] }
   | { kind: "const"; type: TypeExpression; value: Literal }
-  | { kind: "lambda" | "function" | "action" | "tool" | "endpoint"; signature: Signature }
+  | { kind: "lambda" | "function"; signature: Signature }
+  | { kind: "action" | "tool" | "endpoint"; signature: Signature; contract: Contract }
   | { kind: "signal"; type: TypeExpression }
   | { kind: "port"; shape: PortShape }
   | { kind: "embed"; type: TypeExpression; wires: Wire[] }
@@ -75,10 +110,10 @@ export type DeclarationBody =
   | { kind: "agent"; instructions: Path[]; tools: Declaration[] }
   | { kind: "api"; endpoints: Declaration[] }
   | { kind: "adapter"; port: Path; uses: Path[] }
-  | { kind: "assembly"; wires: Wire[] };
+  | { kind: "assembly"; runs: Path[]; wires: Wire[] };
 
 export type PortShape =
-  | { kind: "call"; signature: Signature }
+  | { kind: "call"; signature: Signature; contract: Contract }
   | { kind: "members"; members: Declaration[] };
 
 export type DeclarationOf<K extends Declaration["kind"]> = Extract<Declaration, { kind: K }>;

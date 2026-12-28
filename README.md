@@ -4,17 +4,21 @@ system-spec is a definition language for technical systems. You define the data,
 and the connections between them. A renderer draws the definition as a map that you can
 traverse.
 
-**Status: draft.** The syntax is not final. A checker finds errors in the syntax, the names,
-the ports and the types. A renderer shows
-the map.
+**Status: draft.** The syntax is not final. A checker finds errors in the syntax, the names, the
+ports, the types and the contracts. A renderer shows the map.
 
 ## The ideas
 
 | Word | Meaning |
 |---|---|
 | `data`, `enum`, `oneof` | The shape of the information. |
+| `invariant` | A rule for data that is always true. |
+| `state` | A set of values that go together. Data is in exactly one of its states. |
 | `system` | A service. It owns data and has actions, events and signals. |
 | `action` | Work that a caller can ask a system to do. |
+| `fails` | The failures that a caller of an action must handle. |
+| `refuse` | The condition that gives a failure before the action changes something. |
+| `ensure` | What is true after an action. |
 | `function` | A named rule. Its result comes only from its inputs. |
 | `lambda` | The shape of a function. You use it as a type. |
 | `event` | A broadcast that something occurred. It keeps no value. |
@@ -30,12 +34,14 @@ the map.
 | `api` | Endpoints that the outside can call. |
 | `endpoint` | A port that is one call, for an API. An adapter fulfills it. |
 | `assembly` | The adapter that each port gets, for example in production or in a test. |
+| `run` | A system, agent or API that an assembly starts. |
 
 ## Decisions
 
 1. A port is only what a system needs, in the shape that the system needs. The actions, events
    and signals of a system are its public side.
-2. A failure is data. An action lists its possible results in a `oneof`.
+2. A failure is data. An action lists its failures in its signature:
+   `returns (Invoice) fails (NotFound, Declined)`. The code can return a failure or throw it.
 3. A port can contain actions, events and signals.
 4. The words `data`, `action`, `fulfills` and `assembly` stay. The file extension is `.system`.
 5. Functions and lambdas are first class. A `lambda` is a shape. A `function` is a named rule.
@@ -57,6 +63,21 @@ the map.
 17. An agent and an API are edges. They use systems to answer their requests. An `api` has only
     endpoints.
 18. The map is a hive of hexagons. An embedded system is a hive in a cell of its parent.
+19. The `state` blocks of data are a closed list. Each value is in exactly one state.
+20. An `invariant` is true in all states.
+21. `refuse NotFound when Invoice[id] is missing;` is an invariant for an action. The first true
+    line gives the failure. A refusal changes no data and sends no event.
+22. `ensure Invoice[id] is Paid;` is true after success. Add `after Declined` for a failure.
+23. `Invoice[id]` is the stored data with that key. In an `ensure`, `result` is the value that the
+    action returns.
+24. Ports, tools and endpoints can have contracts too.
+25. The state machine is a result of the contracts. You never write a transition. A state that no
+    action makes is a warning.
+26. There is no `void`. An action with no result has no `returns`. A function must have a result,
+    and it has no `fails`.
+27. An assembly lists its starting points with `run`. The systems that they use run too.
+28. A wire needs no adapter when the shapes are equal: `BillingApi.PayInvoice = Billing.PayInvoice;`.
+29. An endpoint does not say its address, such as `POST /invoices`.
 
 ## The draft
 
@@ -74,15 +95,19 @@ The first command shows `examples/billing`. The map changes when you save a file
 - **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
 - Click a system to go into it. Click a cell to see its text and its adapters.
+- Click data to see its fields, the data around it and its states. The arrows are the actions that
+  move it from one state to the next. A dashed red arrow is a failure.
 - An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
 
 ## The grammar
 
 The grammar is in [`src/grammars`](src/grammars). It uses the expression pattern of
-clarity-pattern-parser for two parts:
+clarity-pattern-parser for these parts:
 
 - **Paths.** `member` is a postfix operator, so `Billing.Payments.Charge` nests to the left.
 - **Types.** `repeated` and `optional` are prefix operators, so they apply to all types.
+- **Values and conditions.** They are two expressions. Prefix operators bind to one atom before all
+  infix operators, so one expression would read `not a == b` as `(not a) == b`.
 
 ## The checker
 
@@ -94,6 +119,9 @@ npm run check -- examples/billing
 The checker finds a name that does not exist, a port that nothing fills, an adapter for the wrong
 port, and an event that does not match its action. If an assembly runs a system, the assembly must
 fill all the ports of that system. This includes the systems that its adapters use.
+
+The checker also finds a condition with no meaning, two states that overlap, and an enum value that
+no state permits. It cannot prove that code obeys a contract. Tests must do that.
 
 To run the tests:
 

@@ -1,0 +1,37 @@
+# Conditions. A `value` is a thing. A `condition` is a test of things.
+#
+# These are two expressions, not one. Prefix and postfix operators bind to one atom, before all
+# infix operators. In one flat expression, `not a == b` would thus become `(not a) == b`. Here a
+# comparison is an atom of `condition`, so `not` applies to all of it.
+import { ws, identifier, comma, path } from "type.cpat"
+
+space = /\s+/
+word = /(?!(?:is|and|or|not|implies|when|after)\b)[A-Za-z_][A-Za-z0-9_]*/
+number = /-?\d+(?:\.\d+)?/
+string = /"(?:[^"\\\n]|\\.)*"/
+boolean = /(?:true|false)\b/
+
+# The name `subscript` hides the inner `value`. An alternative that starts with `value`, and has a
+# second one that is not at its end, is not an operator, and the expression drops it with no error.
+subscript = "[" + ws? + value + ws? + "]"
+arguments = (value, comma trim)+
+call = path + "(" + ws? + arguments? + ws? + ")"
+value-member = value + "." + identifier
+lookup = value + subscript
+value = value-member | lookup | call | number | string | boolean | word
+
+pipe = ws? + "|" + ws?
+kinds = (identifier, pipe trim)+
+negation = "not" + space
+kind-test = value + space + "is" + space + negation? + kinds
+comparison-operator = "==" | "!=" | "<=" | ">=" | "<" | ">"
+comparison = value + ws? + comparison-operator + ws? + value
+group = "(" + ws? + condition + ws? + ")"
+
+# The order of the infix operators is their precedence. The atoms are an ordered choice, so `value`
+# is last.
+not-condition = "not" + space + condition
+and-condition = condition + space + "and" + space + condition
+or-condition = condition + space + "or" + space + condition
+implies-condition = condition + space + "implies" + space + condition
+condition = not-condition | and-condition | or-condition | implies-condition right | group | kind-test | comparison | value

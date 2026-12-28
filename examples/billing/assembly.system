@@ -1,7 +1,7 @@
 import { Billing } from "./billing.system";
-import { BillingApi, PayEndpoint, AskEndpoint } from "./api.system";
+import { BillingApi, AskEndpoint } from "./api.system";
 import { Orders } from "./orders.system";
-import { BillingAssistant, FindUnpaidInvoices, PayWithBilling } from "./assistant.system";
+import { BillingAssistant, FindUnpaidInvoices } from "./assistant.system";
 
 /// A system that we do not own.
 external system Stripe {
@@ -24,26 +24,33 @@ adapter FixedClock fulfills Billing.Now;
 /// Orders and Billing do not know about each other. This adapter joins them.
 adapter BillingInvoicing fulfills Orders.Invoicing { uses Billing; }
 
-// An assembly shows how the parts connect.
+// An assembly shows what runs, and how the parts connect. `run` gives only the starting points.
+// The systems that they use run too. A wire needs no adapter when the shapes are equal.
 
 assembly Production {
+  run Orders;
+  run BillingApi;
+
   Billing.Payments = StripePayments;
   Billing.InvoiceStore = PostgresInvoiceStore;
   Billing.Now = SystemClock;
   Orders.Invoicing = BillingInvoicing;
   BillingAssistant.FindUnpaid = FindUnpaidInvoices;
-  BillingAssistant.PayInvoice = PayWithBilling;
-  BillingApi.PayInvoice = PayEndpoint;
+  BillingAssistant.PayInvoice = Billing.PayInvoice;
+  BillingApi.PayInvoice = Billing.PayInvoice;
   BillingApi.Ask = AskEndpoint;
 }
 
 assembly Test {
+  run Orders;
+  run BillingApi;
+
   Billing.Payments = FakePayments;
   Billing.InvoiceStore = InMemoryInvoiceStore;
   Billing.Now = FixedClock;
   Orders.Invoicing = BillingInvoicing;
   BillingAssistant.FindUnpaid = FindUnpaidInvoices;
-  BillingAssistant.PayInvoice = PayWithBilling;
-  BillingApi.PayInvoice = PayEndpoint;
+  BillingAssistant.PayInvoice = Billing.PayInvoice;
+  BillingApi.PayInvoice = Billing.PayInvoice;
   BillingApi.Ask = AskEndpoint;
 }

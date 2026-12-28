@@ -1,6 +1,7 @@
 # The declarations. A cut (`~/`) follows each keyword, because the keyword proves the declaration.
 # A mistake after the keyword is then an error in that declaration.
 import { ws, identifier, comma, path, type, signature } from "type.cpat"
+import { condition } from "condition.cpat"
 
 open-brace = "{"
 close-brace = "}"
@@ -24,7 +25,21 @@ enum-values = (enum-value, comma trim)+
 enum-block = open-brace + ws? + enum-values + ws? + close-brace
 
 scalar = "scalar" + ws ~/ identifier + end
-data = "data" + ws ~/ identifier + ws? + field-block
+
+# The rules for data. A `state` names a set of values that go together.
+invariant = "invariant" + ws ~/ condition + end
+state-line = condition + end
+state-lines = (state-line, ws trim)+
+state = "state" + ws ~/ identifier + ws? + open-brace + ws? + state-lines + ws? + close-brace
+# Each rule is an alternative of `data-line`, so its cut commits `data-line`. If the rules had their
+# own choice, a mistake in a rule would become a field with the type `invariant`.
+invariant-line = docs? + invariant + trailing-doc?
+state-rule-line = docs? + state + trailing-doc?
+data-line = invariant-line | state-rule-line | field-line
+data-lines = (data-line, ws trim)+
+data-block = open-brace + ws? + data-lines? + ws? + close-brace
+data = "data" + ws ~/ identifier + ws? + data-block
+
 enum = "enum" + ws ~/ identifier + ws? + enum-block
 oneof = "oneof" + ws ~/ identifier + ws? + field-block
 
@@ -38,7 +53,17 @@ const = "const" + ws ~/ type + ws + identifier + ws? + "=" + ws? + literal + end
 # Functions and actions
 lambda = "lambda" + ws ~/ identifier + ws? + signature + end
 function = "function" + ws ~/ identifier + ws? + signature + end
-action = "action" + ws ~/ identifier + ws? + signature + end
+
+# The contract of a call
+refuse = "refuse" + ws ~/ path + ws + "when" + ws + condition + end
+after = ws + "after" + ws + path
+ensure = "ensure" + ws ~/ condition + after? + end
+clause = refuse | ensure
+clause-line = docs? + clause + trailing-doc?
+clause-lines = (clause-line, ws trim)+
+contract = ws? + open-brace + ws? + clause-lines? + ws? + close-brace
+call-end = contract | end
+action = "action" + ws ~/ identifier + ws? + signature + call-end
 
 # Broadcasts
 event = "event" + ws ~/ identifier + ws? + field-block
@@ -49,7 +74,7 @@ port-member = action | event | signal
 port-line = docs? + port-member + trailing-doc?
 port-lines = (port-line, ws trim)+
 port-block = open-brace + ws? + port-lines? + ws? + close-brace
-port-call = signature + end
+port-call = signature + call-end
 port-shape = port-block | port-call
 port = "port" + ws ~/ identifier + ws? + port-shape
 
@@ -67,18 +92,23 @@ adapter-lines = (adapter-line, ws trim)+
 adapter-block = open-brace + ws? + adapter-lines? + ws? + close-brace
 adapter-body = adapter-block | end
 adapter = "adapter" + ws ~/ identifier + ws + "fulfills" + ws + path + ws? + adapter-body
-assembly = "assembly" + ws ~/ identifier + ws? + wire-block
+run = "run" + ws ~/ path + end
+assembly-member = run | wire
+assembly-line = docs? + assembly-member + trailing-doc?
+assembly-lines = (assembly-line, ws trim)+
+assembly-block = open-brace + ws? + assembly-lines? + ws? + close-brace
+assembly = "assembly" + ws ~/ identifier + ws? + assembly-block
 
 # Agents and APIs, and systems that contain systems
 instructions = "instructions" + ws ~/ path + end
-tool = "tool" + ws ~/ identifier + ws? + signature + end
+tool = "tool" + ws ~/ identifier + ws? + signature + call-end
 agent-member = instructions | tool
 agent-line = docs? + agent-member + trailing-doc?
 agent-lines = (agent-line, ws trim)+
 agent-block = open-brace + ws? + agent-lines? + ws? + close-brace
 agent = "agent" + ws ~/ identifier + ws? + agent-block
 
-endpoint = "endpoint" + ws ~/ identifier + ws? + signature + end
+endpoint = "endpoint" + ws ~/ identifier + ws? + signature + call-end
 endpoint-line = docs? + endpoint + trailing-doc?
 endpoint-lines = (endpoint-line, ws trim)+
 api-block = open-brace + ws? + endpoint-lines? + ws? + close-brace

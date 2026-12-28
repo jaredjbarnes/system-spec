@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invariants and contracts</title>
+<meta name="claude:search" content="A language design for system-spec, a definition language for technical systems. It explains states and invariants for data, and refuse and ensure contracts for actions, with syntax samples, state machine diagrams, decisions and open questions.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: drawing title block on top, then a contents rail beside one reading column. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1b2230;
+  --muted: #5b6577;
+  --rule: #d9dee7;
+  --accent: #2450b8;
+  --accent-soft: #e6ecfa;
+  --new: #1d7a4a;      --new-bg: #e3f4ea;
+  --changed: #9a6200;  --changed-bg: #fbf0d9;
+  --removed: #b3261e;  --removed-bg: #fbe4e2;
+  --font-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --surface: #1a2029; --fg: #e4e8ef; --muted: #98a2b3; --rule: #2c3442;
+    --accent: #8fb0ff; --accent-soft: #1f2a44;
+    --new: #6fd39c; --new-bg: #173325; --changed: #f0c060; --changed-bg: #3a2e14;
+    --removed: #ff9a92; --removed-bg: #3d1d1b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e4e8ef; --muted: #98a2b3; --rule: #2c3442;
+  --accent: #8fb0ff; --accent-soft: #1f2a44;
+  --new: #6fd39c; --new-bg: #173325; --changed: #f0c060; --changed-bg: #3a2e14;
+  --removed: #ff9a92; --removed-bg: #3d1d1b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+.page { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+@media (max-width: 900px) { .page { grid-template-columns: minmax(0, 1fr); } nav.toc { display: none; } }
+
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; line-height: 1.25; margin: 0; }
+h1 { font-size: 30px; font-weight: 600; }
+h2 { font-size: 22px; font-weight: 600; }
+h3 { font-size: 17px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Contents rail */
+nav.toc { position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); align-self: start; font-size: 13px; }
+nav.toc .label { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+nav.toc ol { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; }
+nav.toc ol ol { padding-left: 12px; margin: 4px 0 4px; }
+nav.toc a { color: var(--fg); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); }
+
+main { display: grid; gap: 48px; min-width: 0; }
+
+/* Title block, after the title block of an engineering drawing */
+.titleblock { border: 1.5px solid var(--fg); background: var(--surface); }
+.titleblock .head { padding: 20px 20px 16px; border-bottom: 1.5px solid var(--fg); display: grid; gap: 10px; }
+.titleblock .cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.titleblock .cell { padding: 8px 12px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; }
+.cell .k { display: block; text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; color: var(--muted); }
+.cell .v { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+
+.mark { display: inline-block; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 3px; font-weight: 500; }
+.mark.new { color: var(--new); background: var(--new-bg); }
+.mark.changed { color: var(--changed); background: var(--changed-bg); }
+.mark.removed { color: var(--removed); background: var(--removed-bg); }
+
+/* Sections */
+section { display: grid; gap: 20px; scroll-margin-top: 16px; }
+.eyebrow { text-transform: uppercase; letter-spacing: .1em; font-size: 11.5px; color: var(--accent); font-weight: 600; }
+.lede { color: var(--muted); }
+
+figure { margin: 0; display: grid; gap: 10px; }
+figcaption { font-size: 14px; }
+.diagram { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; overflow-x: auto; }
+.diagram pre.mermaid { margin: 0; background: transparent; text-align: center; }
+
+/* A service: data, interface, behavior */
+.service { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.service > header { padding: 18px 20px; border-bottom: 1px solid var(--rule); display: grid; gap: 6px; background: var(--accent-soft); }
+.service > header .code { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.service .part { padding: 20px; border-bottom: 1px solid var(--rule); display: grid; gap: 14px; }
+.service .part:last-child { border-bottom: 0; }
+.part > .partlabel { display: flex; gap: 10px; align-items: baseline; }
+.part > .partlabel .n { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.service .diagram { background: var(--bg); }
+
+details.method { border: 1px solid var(--rule); border-radius: 6px; }
+details.method > summary { cursor: pointer; padding: 10px 14px; font-family: var(--font-mono); font-size: 13.5px; list-style-position: inside; }
+details.method > .body { padding: 0 14px 14px; display: grid; gap: 10px; }
+details.method .diagram { padding: 12px; }
+
+.tablewrap { overflow-x: auto; }
+table.ports { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+table.ports th { text-align: left; font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+table.ports td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.scn-list { display: grid; gap: 10px; }
+.scn { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; background: var(--surface); display: grid; gap: 6px; scroll-margin-top: 16px; }
+.service .scn { background: var(--bg); }
+.scn.retired { opacity: .6; }
+.scn-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 12.5px; }
+.pri { font-size: 11px; padding: 1px 6px; border-radius: 3px; font-weight: 600; border: 1px solid var(--rule); color: var(--muted); }
+.pri.p0 { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pri.p1 { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.layer { color: var(--muted); }
+.scn-title { font-weight: 600; font-size: 14.5px; }
+dl.gwt { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
+dl.gwt dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding-top: 4px; }
+dl.gwt dd { margin: 0; }
+ul.constraints { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.na { font-size: 14px; color: var(--muted); border-left: 3px solid var(--rule); padding-left: 12px; }
+
+/* Details at the bottom */
+.details-grid { display: grid; gap: 28px; }
+.decision { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--rule); font-size: 14.5px; }
+.decision dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding-top: 3px; }
+.decision dd { margin: 0; }
+ol.steps, ol.questions, ul.plain { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14.5px; max-width: 80ch; }
+.rec { color: var(--muted); }
+.divider { height: 1.5px; background: var(--fg); opacity: .8; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+html { scroll-behavior: smooth; }
+
+/* Code samples and the table of combinations */
+pre.code { margin: 0; padding: 14px 16px; background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; }
+pre.code code { font-size: inherit; }
+pre.code b { color: var(--accent); font-weight: 500; }
+pre.code i { color: var(--muted); font-style: normal; }
+table.combos { border-collapse: separate; border-spacing: 6px; width: 100%; min-width: 560px; font-size: 14px; }
+table.combos th { font-weight: 500; text-align: center; padding: 6px; }
+table.combos tbody th { text-align: left; white-space: nowrap; }
+table.combos td { text-align: center; padding: 14px 6px; border-radius: 4px; }
+table.combos .yes { background: var(--new-bg); color: var(--new); font-weight: 600; }
+table.combos .no { border: 1px dashed var(--rule); color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="toc" aria-label="Contents">
+  <div class="label">Contents</div>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#rules">The two contracts</a>
+      <ol>
+        <li><a href="#c1">C1 Data contract</a></li>
+        <li><a href="#c2">C2 Action contract</a></li>
+      </ol>
+    </li>
+    <li><a href="#whole">Whole system</a>
+      <ol>
+        <li><a href="#idempotence">Not idempotence</a></li>
+        <li><a href="#proof">Who proves each rule</a></li>
+      </ol>
+    </li>
+    <li><a href="#details">Details</a>
+      <ol>
+        <li><a href="#decisions">Decisions</a></li>
+        <li><a href="#expression">The condition grammar</a></li>
+        <li><a href="#steps">Steps</a></li>
+        <li><a href="#fixes">Found in the example</a></li>
+        <li><a href="#questions">Open questions</a></li>
+      </ol>
+    </li>
+  </ol>
+</nav>
+
+<main>
+<div class="titleblock">
+  <div class="head">
+    <div class="eyebrow">Language design</div>
+    <h1>Invariants and contracts</h1>
+    <p>Data must say which values can exist together. An action must say which input gives which failure. This page explains five words for these rules: <code>state</code>, <code>invariant</code>, <code>fails</code>, <code>refuse</code> and <code>ensure</code>. Together they give a state machine that no person has to draw.</p>
+  </div>
+  <div class="cells">
+    <div class="cell"><span class="k">Status</span><span class="v">Approved and built</span></div>
+    <div class="cell"><span class="k">Repository</span><span class="v">system-spec</span></div>
+    <div class="cell"><span class="k">Module</span><span class="v">src/grammars, src/check.ts</span></div>
+    <div class="cell"><span class="k">Detail level</span><span class="v">Syntax and meaning</span></div>
+    <div class="cell"><span class="k">Revision</span><span class="v">3 · 2026-12-28</span></div>
+  </div>
+  <div class="cell" style="border-right:0;border-bottom:0;padding:10px 12px">
+    <div class="legend"><span>Marks:</span><span class="mark new">new</span><span class="mark changed">changed</span><span>No mark means no change.</span></div>
+  </div>
+</div>
+
+<section id="overview">
+  <div class="eyebrow">Overview</div>
+  <h2>Which values go together, and which moves are possible</h2>
+
+  <figure>
+    <figcaption>An invoice has four values for <code>status</code>, and <code>paid_at</code> is present or missing. That gives eight combinations. Only four of them make sense, and without a rule all eight are possible.</figcaption>
+    <div class="diagram"><table class="combos">
+      <thead><tr><th></th><th>DRAFT</th><th>ISSUED</th><th>PAID</th><th>VOID</th></tr></thead>
+      <tbody>
+        <tr><th><code>paid_at</code> missing</th><td class="yes">Draft</td><td class="yes">Issued</td><td class="no">cannot exist</td><td class="yes">Void</td></tr>
+        <tr><th><code>paid_at</code> present</th><td class="no">cannot exist</td><td class="no">cannot exist</td><td class="yes">Paid</td><td class="no">cannot exist</td></tr>
+      </tbody>
+    </table></div>
+  </figure>
+
+  <figure>
+    <figcaption>The renderer can calculate this diagram. The states come from the data. The arrows come from the contracts of the actions. This is the first version of the example, before it had actions for <code>Draft</code> and <code>Void</code>.</figcaption>
+    <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+    direction LR
+    [*] --> Issued : IssueInvoice
+    Issued --> Paid : PayInvoice
+    Issued --> Issued : PayInvoice, Declined
+    Paid --> Issued : ReopenInvoice
+    state "Draft (no action makes it)" as Draft
+    state "Void (no action makes it)" as Void
+    </pre></div>
+  </figure>
+</section>
+
+<div class="divider" role="presentation"></div>
+
+<section id="rules">
+  <div class="eyebrow">The two contracts</div>
+  <h2>One contract for data, one for actions</h2>
+  <p class="lede">The data contract says what can exist. The action contract says what a call does with it. Both use the same conditions.</p>
+
+  <article class="service" id="c1">
+    <header>
+      <span class="code">C1 · data · <span class="mark new">new</span></span>
+      <h3>state and invariant</h3>
+      <p>A <code>state</code> names one set of values that go together. An <code>invariant</code> is true in all states.</p>
+    </header>
+    <div class="part">
+      <div class="partlabel"><span class="n">1</span><h4>Syntax</h4></div>
+      <pre class="code"><code>data Invoice {
+  key InvoiceId id;
+  CustomerId customer;
+  repeated LineItem lines;
+  InvoiceStatus status;
+  Money total;
+  optional timestamp paid_at;
+
+  /// Always true.
+  <b>invariant</b> total == CalculateTotal(lines);
+
+  /// An invoice is in exactly one of these states.
+  <b>state</b> Draft  { status is DRAFT;  paid_at is missing; }
+  <b>state</b> Issued { status is ISSUED; paid_at is missing; lines is not empty; }
+  <b>state</b> Paid   { status is PAID;   paid_at is present; }
+  <b>state</b> Void   { status is VOID;   paid_at is missing; }
+}
+
+data Money {
+  int64 minor_units;
+  string currency;
+
+  <b>invariant</b> minor_units &gt;= 0;
+}</code></pre>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">2</span><h4>Meaning</h4></div>
+      <ul class="constraints">
+        <li>The states are a closed list. A value that fits no state cannot exist.</li>
+        <li>A value is in exactly one state. Two states that can overlap are an error.</li>
+        <li>All lines in a state must be true together.</li>
+        <li>A state does not limit a field that it does not name.</li>
+        <li>Data with no <code>state</code> has no closed list. Its invariants still apply.</li>
+        <li>An invariant can call a <code>function</code>, because a function is pure. It cannot call an action.</li>
+        <li>An action never gets data that breaks its contract. Thus <code>PayInvoice</code> does not check it again.</li>
+      </ul>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">3</span><h4>Which word to use</h4></div>
+      <figure>
+        <figcaption>One question chooses the word.</figcaption>
+        <div class="diagram"><pre class="mermaid">
+flowchart LR
+    A{"Is the rule true for each value, at all times?"} -->|yes| I["invariant"]
+    A -->|"no, it depends on the state"| S["state"]
+        </pre></div>
+      </figure>
+    </div>
+  </article>
+
+  <article class="service" id="c2">
+    <header>
+      <span class="code">C2 · action · <span class="mark new">new</span></span>
+      <h3>fails, refuse and ensure</h3>
+      <p><code>fails</code> lists the failures. <code>refuse</code> says which input gives which failure. <code>ensure</code> says what is true after the call.</p>
+    </header>
+    <div class="part">
+      <div class="partlabel"><span class="n">1</span><h4>Syntax</h4></div>
+      <pre class="code"><code>action PayInvoice(InvoiceId id)
+  returns (Invoice)
+  <b>fails</b> (NotFound, AlreadyPaid, NotPayable, Declined)
+{
+  <b>refuse</b> NotFound    when Invoice[id] is missing;
+  <b>refuse</b> AlreadyPaid when Invoice[id] is Paid;
+  <b>refuse</b> NotPayable  when Invoice[id] is Draft | Void;
+
+  <b>ensure</b> Invoice[id] is Paid;                    <i>// after success</i>
+  <b>ensure</b> Invoice[id] is Issued after Declined;   <i>// after this failure</i>
+}
+
+<i>// A failure is usual data, with fields.</i>
+data NotFound { InvoiceId id; }
+data Declined { string reason; }</code></pre>
+      <p><code>fails</code> lists each failure that a caller must handle. The names after <code>refuse</code> and <code>after</code> come from that list. <code>Invoice[id]</code> is the stored invoice with that key. The <code>key</code> mark already tells us which field that is.</p>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">2</span><h4>Meaning</h4></div>
+      <ul class="constraints">
+        <li>The system reads the <code>refuse</code> lines from top to bottom. The first true condition gives the result.</li>
+        <li>The promise goes in two directions. The condition gives that failure, and that failure comes only from that condition.</li>
+        <li>A refusal changes no data and sends no event.</li>
+        <li><code>refuse</code> reads the data before the call. <code>ensure</code> reads the data after the call.</li>
+        <li>In an <code>ensure</code> after success, <code>result</code> is the value that the action returns. Thus <code>ensure result is Draft;</code> says that the action makes a draft.</li>
+        <li>An <code>ensure</code> with no <code>after</code> applies after success.</li>
+        <li>A failure with no <code>refuse</code> line depends on something outside the input. Here, <code>Declined</code> comes from the <code>Payments</code> port.</li>
+        <li>The code can return a failure or throw it. The definition does not choose.</li>
+        <li>A problem that is not in <code>fails</code> is a defect or a broken system, such as a lost database connection.</li>
+        <li>An action with no block keeps its form: <code>action FindInvoices(…) returns (…);</code>.</li>
+      </ul>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">3</span><h4>Behavior</h4></div>
+      <details class="method" open>
+        <summary>PayInvoice(id) → Invoice, or a failure</summary>
+        <div class="body">
+          <p>The flow shows the contract as the map can draw it. The input and the state decide the three refusals.</p>
+          <div class="diagram"><pre class="mermaid">
+flowchart TD
+    A{"Invoice is missing?"} -->|yes| R1["refuse: NotFound"]
+    A -->|no| B{"Invoice is Paid?"}
+    B -->|yes| R2["refuse: AlreadyPaid"]
+    B -->|no| C{"Invoice is Draft or Void?"}
+    C -->|yes| R3["refuse: NotPayable"]
+    C -->|"no, it is Issued"| P["Payments.Charge"]
+    P -->|charged| S["success: Invoice is Paid"]
+    P -->|declined| D["Declined: Invoice is Issued"]
+          </pre></div>
+        </div>
+      </details>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">4</span><h4>Contracts on ports</h4></div>
+      <p>An action in a port can have the same block. Then the port says what each adapter must obey. The real adapter and the test adapter get the same rules.</p>
+      <pre class="code"><code>port InvoiceStore {
+  action Find(InvoiceId id) returns (optional Invoice);
+  action Save(Invoice invoice) {
+    <b>ensure</b> Invoice[invoice.id] == invoice;
+  }
+}</code></pre>
+    </div>
+  </article>
+</section>
+
+<div class="divider" role="presentation"></div>
+
+<section id="whole">
+  <div class="eyebrow">Whole system</div>
+  <h2>The contracts join into a state machine</h2>
+  <figure>
+    <figcaption>The diagram shows how one arrow of the state machine comes from the text.</figcaption>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+    S["All states: Draft, Issued, Paid, Void"] --> M["Remove the states that PayInvoice refuses"]
+    R["refuse: Paid, Draft, Void"] --> M
+    M --> F["Start: Issued"]
+    E["ensure: Paid after success"] --> T["End: Paid"]
+    F --> X["Arrow: Issued to Paid"]
+    T --> X
+    </pre></div>
+  </figure>
+  <p>You never write a transition. Thus the diagram and the contracts cannot disagree.</p>
+
+  <h3 id="idempotence">This is not idempotence</h3>
+  <p>A contract says what one call does for one input and one state. Idempotence says that a second call has no more effect. The contract does not promise that, but it shows what the second call does.</p>
+  <div class="tablewrap"><table class="ports">
+    <thead><tr><th>Call</th><th>State before</th><th>Result</th><th>State after</th></tr></thead>
+    <tbody>
+      <tr><td>First <code>PayInvoice(41)</code></td><td>Issued</td><td>success, an <code>Invoice</code></td><td>Paid</td></tr>
+      <tr><td>Second <code>PayInvoice(41)</code></td><td>Paid</td><td><code>AlreadyPaid</code></td><td>Paid</td></tr>
+    </tbody>
+  </table></div>
+  <p>The two results are different, and both obey the contract.</p>
+
+  <h3 id="proof">Who proves each rule</h3>
+  <p>The checker reads only the definition. It cannot prove that the code obeys a contract. Tests must do that, and the contracts supply the test cases.</p>
+  <div class="tablewrap"><table class="ports">
+    <thead><tr><th>Rule</th><th>Checker</th><th>Test of the code</th></tr></thead>
+    <tbody>
+      <tr><td>Each name in a condition exists, and its type is correct</td><td>yes</td><td></td></tr>
+      <tr><td>A <code>refuse</code> name is in the <code>fails</code> list</td><td>yes</td><td></td></tr>
+      <tr><td>Each value of <code>InvoiceStatus</code> has a state</td><td>yes</td><td></td></tr>
+      <tr><td>Two states do not overlap</td><td>only for enums, <code>present</code> and <code>missing</code></td><td>other conditions</td></tr>
+      <tr><td>An action makes each state</td><td>yes, as a warning</td><td></td></tr>
+      <tr><td>The condition gives the failure</td><td></td><td>yes</td></tr>
+      <tr><td>A refusal changes no data and sends no event</td><td></td><td>yes</td></tr>
+      <tr><td>The <code>ensure</code> lines are true after the call</td><td></td><td>yes</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<div class="divider" role="presentation"></div>
+
+<section id="details">
+  <div class="eyebrow">Details</div>
+  <h2>Decisions, grammar and next steps</h2>
+  <div class="details-grid">
+    <div id="decisions">
+      <h3>Decisions</h3>
+      <dl class="decision">
+        <dt>Decision 1</dt><dd><b>Data has named <code>state</code> blocks.</b> They are a closed list, and a value is in exactly one.</dd>
+        <dt>Reason</dt><dd>A name lets an action say <code>is Paid</code>. The map can draw a named state.</dd>
+        <dt>Rejected</dt><dd>Only conditions, such as <code>status is PAID implies paid_at is present</code>. Each line is correct, but no person can see the full list of states.</dd>
+        <dt>Rejected</dt><dd>One <code>oneof</code> case for each state. A wrong value is then impossible to write, which is stronger. But the cases repeat all the shared fields. You can still use <code>oneof</code> when the states share few fields.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 2</dt><dd><b><code>invariant</code> is for a rule that is always true.</b> It has no name. Its <code>///</code> line explains it.</dd>
+        <dt>Reason</dt><dd>A rule such as the total of the lines is the same in all states.</dd>
+        <dt>Rejected</dt><dd>The same line in each <code>state</code>. A new state can then omit the rule.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 3</dt><dd><b><code>refuse … when …</code> connects an input to a failure.</b> The first true line gives the result.</dd>
+        <dt>Reason</dt><dd>The caller learns the failure and its cause in one line.</dd>
+        <dt>Rejected</dt><dd><code>requires Invoice[id] is Issued</code>. It says what must be true, but not which failure the caller gets.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 4</dt><dd><b><code>ensure … after …</code> says what is true after a call.</b> With no <code>after</code>, it applies after success.<b></b></dd>
+        <dt>Reason</dt><dd>It supplies the end of each arrow in the state machine.</dd>
+        <dt>Rejected</dt><dd>A written transition, such as <code>Issued -&gt; Paid</code>. It repeats the contract, and the two can disagree.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 5</dt><dd><b><code>Invoice[id]</code> is the stored data with that key.</b></dd>
+        <dt>Reason</dt><dd>Most refusals depend on stored data, but the input is only an ID.</dd>
+        <dt>Rejected</dt><dd><code>InvoiceStore.Find(id)</code>. A contract must not show which port the system uses.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 6</dt><dd><b>Actions in ports can have contracts. So can one-call ports, tools and endpoints.</b></dd>
+        <dt>Reason</dt><dd>All of them are calls. An agent or an API client also needs to know the failures.</dd>
+        <dt>Rejected</dt><dd>Contracts only on the actions of a system. An adapter would then have a shape but no rules.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 7</dt><dd><b><code>fails (…)</code> is part of the signature.</b> Approved. A failure is still data. A <code>function</code> has no <code>fails</code>, because it is pure.</dd>
+        <dt>Reason</dt><dd>The signature separates success from failure. An action that returns nothing can also fail.</dd>
+        <dt>Rejected</dt><dd>A <code>oneof</code> with success and failure together. A reader cannot see which cases are failures. Use <code>oneof</code> for different types of success.</dd>
+        <dt>Rejected</dt><dd>The word <code>throws</code>. It tells each reader to use an exception, and that is a choice of the code.</dd>
+      </dl>
+    </div>
+
+    <div id="expression" class="details-grid" style="gap:12px">
+      <h3>The condition grammar</h3>
+      <p>The grammar has two expression patterns. A <code>value</code> is a thing. A <code>condition</code> is a test of things.</p>
+      <pre class="code"><code>subscript = "[" + ws? + value + ws? + "]"
+member = value + "." + identifier            <i># postfix</i>
+lookup = value + subscript                   <i># postfix</i>
+<b>value</b> = member | lookup | call | number | string | identifier
+
+kind-test  = value + gap + "is" + gap + negation? + kinds
+comparison = value + ws? + comparison-operator + ws? + value
+not-condition     = "not" + gap + condition                          <i># prefix</i>
+and-condition     = condition + gap + "and" + gap + condition        <i># infix</i>
+or-condition      = condition + gap + "or" + gap + condition         <i># infix</i>
+implies-condition = condition + gap + "implies" + gap + condition    <i># infix</i>
+<b>condition</b> = not-condition | and-condition | or-condition | implies-condition right
+          | group | kind-test | comparison | value</code></pre>
+      <p>Four rules in the source of the expression pattern give this shape:</p>
+      <ul class="plain">
+        <li><b>Prefix and postfix operators bind to one atom, before all infix operators.</b> The order of the alternatives does not change this. With one flat expression, <code>not a == b</code> becomes <code>(not a) == b</code>. Here a comparison is an atom of <code>condition</code>, so <code>not</code> applies to all of it.</li>
+        <li><b>The order ranks infix operators against each other.</b> The first one binds first. Thus <code>and</code> comes before <code>or</code>, and <code>or</code> comes before <code>implies</code>.</li>
+        <li><b>The pattern counts direct references to itself.</b> The form <code>value + "[" + value + "]"</code> has two, but does not end with one. The classifier drops it with no error. The name <code>subscript</code> hides the inner reference, so <code>lookup</code> is a postfix operator.</li>
+        <li><b><code>right</code> is a mark on an alternative.</b> In the sequence itself, it causes an error.</li>
+      </ul>
+      <p>Atoms are an ordered choice, and the first match wins. Thus <code>kind-test</code> and <code>comparison</code> come before <code>value</code>.</p>
+      <p>The trial grammar parsed all 12 clauses on this page. It also gave the correct tree for 12 test conditions and refused 5 incorrect lines. The results are the same in clarity-pattern-parser 11.8.1 and v12. The grammar is now in <code>src/grammars/condition.cpat</code>.</p>
+      <div class="tablewrap"><table class="ports">
+        <thead><tr><th>You write</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>paid_at is present</code>, <code>is missing</code></td><td>An optional value or stored data is there, or is not.</td></tr>
+          <tr><td><code>lines is empty</code></td><td>A repeated field has no items.</td></tr>
+          <tr><td><code>status is DRAFT | ISSUED</code></td><td>The value is one of these enum values.</td></tr>
+          <tr><td><code>Invoice[id] is Paid</code></td><td>The data is in this state. Missing data is in no state.</td></tr>
+          <tr><td><code>is not</code></td><td>The opposite of each line above.</td></tr>
+          <tr><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>Compare two values.</td></tr>
+          <tr><td><code>not</code>, <code>and</code>, <code>or</code>, <code>implies</code></td><td>Join conditions. <code>not</code> binds first, then <code>and</code>, <code>or</code> and <code>implies</code>.</td></tr>
+        </tbody>
+      </table></div>
+      <p>There is no arithmetic and no loop. A rule that needs them is a <code>function</code>, and the condition calls it by name.</p>
+    </div>
+
+    <div id="steps" class="details-grid" style="gap:12px">
+      <h3>Steps, all complete</h3>
+      <ol class="steps">
+        <li>Record the approved decisions in the README.</li>
+        <li>Add <code>fails</code> to the signature, and to the shape that an adapter must match.</li>
+        <li>Add the two expressions in <code>condition.cpat</code>, with a test for the tree of each operator.</li>
+        <li>Add the other four clauses to <code>system.cpat</code> and to the model.</li>
+        <li>Add the checker rules from the table above.</li>
+        <li>Add the contracts to <code>examples/billing</code>.</li>
+        <li>Calculate the state machine in a pure function.</li>
+        <li>Show the state machine when a person clicks the data on the map.</li>
+        <li>Show the refusal flow when a person clicks an action.</li>
+      </ol>
+    </div>
+
+    <div id="fixes" class="details-grid" style="gap:12px">
+      <h3>Found in the billing example</h3>
+      <p>The contracts showed four gaps in the example. The example now has <code>DraftInvoice</code>, <code>VoidInvoice</code> and the failures that were missing.</p>
+      <ul class="plain">
+        <li>No action makes a <code>Draft</code> or a <code>Void</code> invoice.</li>
+        <li><code>PayInvoice</code> does not say what occurs when the invoice is already paid.</li>
+        <li><code>IssueInvoice</code> returns <code>Invoice</code>. It has no failure for an empty list of lines.</li>
+        <li><code>ReopenInvoice</code> gets a receipt, but no data keeps the receipt. The contract cannot name the invoice. The diagram on this page uses <code>ReopenInvoice(InvoiceId id)</code>.</li>
+      </ul>
+    </div>
+
+    <div id="questions" class="details-grid" style="gap:12px">
+      <h3>Answered questions</h3>
+      <p>Jared approved each recommended answer.</p>
+      <ol class="questions">
+        <li>Are <code>state</code> blocks a closed list, with exactly one state for each value? <span class="rec">Recommended: yes.</span></li>
+        <li>Do the words <code>state</code>, <code>invariant</code>, <code>refuse</code> and <code>ensure</code> stay? The word <code>fails</code> is approved. <span class="rec">Recommended: yes.</span></li>
+        <li>Does a refusal always change no data and send no event? <span class="rec">Recommended: yes. A failure that changes data, such as a counter of attempts, is a failure with no <code>refuse</code> line and an <code>ensure</code>.</span></li>
+        <li>Is <code>Invoice[id]</code> the correct form for stored data? <span class="rec">Recommended: yes.</span></li>
+        <li>Can ports, tools and endpoints have contracts? <span class="rec">Recommended: yes, with the same block.</span></li>
+        <li>Is a state that no action makes an error or a warning? <span class="rec">Recommended: a warning. A draft definition is often incomplete.</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+</main>
+</div>
+<!-- Diagrams in an exported copy. The claude.ai viewer draws pre.mermaid itself. A downloaded file has no viewer,
+     so this script loads Mermaid only when no diagram is drawn after the page loads. -->
+<script>
+(function () {
+  function undrawn() {
+    return Array.prototype.filter.call(document.querySelectorAll("pre.mermaid"), function (el) {
+      return !el.hasAttribute("data-processed") && !el.querySelector("svg");
+    });
+  }
+  function isDark() {
+    var theme = document.documentElement.getAttribute("data-theme");
+    if (theme) return theme === "dark";
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function draw() {
+    if (undrawn().length === 0) return;
+    var script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js";
+    script.onload = function () {
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: isDark() ? "dark" : "default" });
+      window.mermaid.run({ nodes: undrawn() });
+    };
+    document.head.appendChild(script);
+  }
+  window.addEventListener("load", function () { setTimeout(draw, 1500); });
+})();
+</script>
+
+</body>
+</html>
