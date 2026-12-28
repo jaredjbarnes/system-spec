@@ -193,7 +193,9 @@ export function hiveLinks(names: NameTable, owner: DeclaredSymbol): HiveLink[] {
     if (segments.length > 1) links.push({ from: segments[0]!.text, to: segments.at(-1)!.text, kind: "expose" });
   }
   const cells = new Set(hiveCells(names, owner).map((cell) => cell.name));
-  return links.filter((link) => cells.has(link.from) && cells.has(link.to));
+  // One thing can fill two ports of an embedded system. That is one arrow.
+  const unique = new Map(links.map((link) => [`${link.kind} ${link.from} ${link.to}`, link]));
+  return [...unique.values()].filter((link) => cells.has(link.from) && cells.has(link.to));
 }
 
 export function neighborsOf(names: NameTable, address: Address): Neighbors {

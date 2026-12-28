@@ -233,3 +233,9 @@ it("links an action to the signals, data and settings in its contract", () => {
     "Go change Job", "Go change work", "Go read Cost", "Go read most", "Go read muted",
   ]);
 });
+
+it("gives one arrow when one part fills two ports", () => {
+  const { names: inner } = open(new Map([["a.system", `system S { embed A a { One = b.Go; Two = b.Stop; } embed B b; }
+    system A { port One(); port Two(); } system B { action Go(); action Stop(); }`]]));
+  expect(hiveLinks(inner, symbolAt(inner, ["a.system:S"])!)).toEqual([{ from: "a", to: "b", kind: "wire" }]);
+});
