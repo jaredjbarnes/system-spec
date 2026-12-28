@@ -4,6 +4,7 @@ import type {
   Contract,
   Declaration,
   DeclarationBody,
+  EmbedId,
   Field,
   Import,
   Literal,
@@ -11,6 +12,7 @@ import type {
   Path,
   PortShape,
   Promise,
+  SettingValue,
   Signature,
   Span,
   State,
@@ -143,6 +145,18 @@ function readWire(node: Node): Wire {
   return { port: readPath(part(node, 0)), filler: readPath(part(node, 2)) };
 }
 
+function readSetting(node: Node): SettingValue {
+  return { setting: readPath(part(node, 0)), value: readLiteral(part(node, 2)) };
+}
+
+/** Divides the lines with `=` into connections and values. */
+function readWires(members: Node[]): { wires: Wire[]; settings: SettingValue[] } {
+  return {
+    wires: members.filter((m) => m.name === "wire").map(readWire),
+    settings: members.filter((m) => m.name === "value-wire").map(readSetting),
+  };
+}
+
 function readLiteral(node: Node): Literal {
   const kind = node.name === "number" ? "number" : node.name.endsWith("string") ? "string" : "boolean";
   return { kind, text: node.value, span: span(node) };
@@ -158,7 +172,7 @@ function readValue(node: Node): Value {
     case "value-member":
       return { kind: "member", of: readValue(part(node, 0)), name: name(part(node, 2)), span: at };
     case "lookup":
-      return { kind: "lookup", of: readValue(part(node, 0)), key: readValue(part(part(node, 1), 1)), span: at };
+      return { kind: "lookup", of: readValue(part(node, 0)), keys: listed(child(part(node, 1), "arguments")).map(readValue), span: at };
     case "call":
       return {
         kind: "call",
@@ -227,6 +241,7 @@ function readContract(node: Node): Contract {
         return { ...readPromise(clause), after: after == null ? null : readPath(part(after, 1)) };
       }),
     progress: clauses.filter((clause) => clause.name === "during").map(readPromise),
+    uses: clauses.filter((clause) => clause.name === "uses").map((clause) => readPath(part(clause, 1))),
   };
 }
 
@@ -244,7 +259,7 @@ function readImport(node: Node): Import {
 }
 
 /** In these declarations, the type comes before the name. */
-const TYPE_FIRST = new Set(["const", "signal", "embed", "shared-port"]);
+const TYPE_FIRST = new Set(["const", "setting", "signal", "embed", "shared-port"]);
 
 function readDeclaration(line: Node): Declaration {
   const node = content(line);
@@ -277,6 +292,7 @@ function readBody(node: Node): DeclarationBody {
       return { kind, values: values.map((v) => name(part(v, 0))) };
     }
     case "const":
+    case "setting":
       return {
         kind,
         type: readType(part(node, 1)),
@@ -300,7 +316,7 @@ function readBody(node: Node): DeclarationBody {
         kind,
         type: readType(part(node, 1)),
         by: embedId(node),
-        wires: lines(child(node, "wire-block"), "wire-lines").map(content).map(readWire),
+        ...readWires(lines(child(node, "wire-block"), "wire-lines").map(content)),
       };
     case "system":
       return readSystem(node);
@@ -327,7 +343,7 @@ function readBody(node: Node): DeclarationBody {
       return {
         kind,
         runs: members.filter((m) => m.name === "run").map((m) => readPath(part(m, 1))),
-        wires: members.filter((m) => m.name === "wire").map(readWire),
+        ...readWires(members),
       };
     }
     default:
@@ -335,17 +351,24 @@ function readBody(node: Node): DeclarationBody {
   }
 }
 
-function embedId(node: Node): TypeExpression | null {
+function embedId(node: Node): EmbedId | null {
   const id = child(node, "embed-id");
-  return id == null ? null : readType(part(id, 1));
+  if (id == null) return null;
+  const failure = child(id, "id-failure");
+  return { type: readType(part(id, 1)), missing: failure == null ? null : readPath(part(failure, 1)) };
 }
 
 function readStarts(node: Node): Condition | null {
   const starts = child(node, "starts");
   if (starts == null) return null;
   const signal = name(part(node, 2));
-  const first = name(part(starts, 1));
-  return { kind: "is", value: { kind: "name", name: signal, span: signal.span }, negated: false, kinds: [first], span: first.span };
+  const value: Value = { kind: "name", name: signal, span: signal.span };
+  const first = part(starts, 1);
+  const at = span(first);
+  if (first.name === "identifier" && !["true", "false"].includes(first.value)) {
+    return { kind: "is", value, negated: false, kinds: [name(first)], span: at };
+  }
+  return { kind: "comparison", operator: "==", left: value, right: { kind: "literal", literal: readLiteral(first), span: at }, span: at };
 }
 
 function readPortShape(node: Node): PortShape {

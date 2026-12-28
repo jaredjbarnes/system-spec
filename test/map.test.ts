@@ -195,3 +195,23 @@ assembly T { run S; S.work = OnDisk; S.spare = Fake; }`]]);
     fillers: [{ name: "OnDisk", uses: ["Disk"], assemblies: ["T"] }],
   });
 });
+
+it("links an action to each part that it uses, one time", () => {
+  const { names: inner } = open(new Map([["a.system", `system S { port Log { action Add(); action Clear(); } embed C c;
+    action Go() { uses Log.Add; uses Log.Clear; uses c.Do; } } system C { action Do(); }`]]));
+  expect(hiveLinks(inner, symbolAt(inner, ["a.system:S"])!)).toEqual([
+    { from: "Go", to: "Log", kind: "use" },
+    { from: "Go", to: "c", kind: "use" },
+  ]);
+});
+
+it("tells the failure of an id that nothing has", () => {
+  const sources = new Map([["a.system", `scalar Id; data Lost {} data No {} system C { action Go(int64 n) fails (No) { refuse No when n < 1; } }
+    system S { embed repeated C parts by Id fails Lost; expose parts.Go; }`]]);
+  const { names: inner } = open(sources);
+  const go = hiveCells(inner, symbolAt(inner, ["a.system:S"])!).find((cell) => cell.name === "Go")!;
+  expect(detailsOf(inner, sources, go.symbol).exits).toEqual([
+    { failure: "Lost", when: ["nothing has this id"] },
+    { failure: "No", when: ["n < 1"] },
+  ]);
+});

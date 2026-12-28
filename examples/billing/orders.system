@@ -5,7 +5,8 @@ system Orders {
 
   // Embedded systems. Only Orders can use them.
 
-  embed repeated Cart carts;
+  /// One cart for each customer.
+  embed repeated Cart carts by CustomerId;
 
   embed Checkout checkout {
     CartContents = CheckoutCart;   // An adapter that uses Cart.
@@ -18,8 +19,8 @@ system Orders {
 
   // The public side
 
-  action AddItem(CustomerId customer, Item item);
-  action CloseCart(CustomerId customer);
+  action AddItem(CustomerId customer, Item item) { uses carts.Add; }
+  action CloseCart(CustomerId customer) { uses carts.Clear; }
   expose checkout.Submit;
   expose checkout.Completed;
 

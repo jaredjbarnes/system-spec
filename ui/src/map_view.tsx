@@ -126,7 +126,8 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
           onCell,
         }}
       />
-      {hiveLinks(names, owner).map(({ from, to, kind }) => (
+      {/* An action can use many things. The lines of all the actions together would hide the map. */}
+      {hiveLinks(names, owner).filter(({ from, to, kind }) => kind !== "use" || from === selected || to === selected).map(({ from, to, kind }) => (
         <InnerLine key={`${kind} ${from} ${to}`} kind={kind} from={cellAt.get(from)!} to={cellAt.get(to)!} />
       ))}
       {neighbors.left.map((item) => neighbor("left", item))}
@@ -180,7 +181,7 @@ function Door(props: {
   );
 }
 
-function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: "wire" | "reaction" }) {
+function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: "wire" | "reaction" | "use" }) {
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const step = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
   const trim = FOCUS_CELL_RADIUS * 0.72;

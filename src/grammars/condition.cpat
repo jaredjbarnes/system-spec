@@ -13,8 +13,8 @@ boolean = /(?:true|false)\b/
 
 # The name `subscript` hides the inner `value`. An alternative that starts with `value`, and has a
 # second one that is not at its end, is not an operator, and the expression drops it with no error.
-subscript = "[" + ws? + value + ws? + "]"
 arguments = (value, comma trim)+
+subscript = "[" + ws? + arguments + ws? + "]"
 call = path + "(" + ws? + arguments? + ws? + ")"
 value-member = value + "." + identifier
 lookup = value + subscript

@@ -136,6 +136,7 @@ function conditionTree(node: Node): string {
   const parts = node.children.filter((child) => child.name !== "ws" && child.name !== "space");
   if (node.name === "group") return conditionTree(parts[1]!);
   if (node.name === "subscript") return conditionTree(parts[1]!);
+  if (node.name === "arguments") return parts.filter((part) => part.name !== "comma").map(conditionTree).join(", ");
   if (node.name === "lookup") return `(${conditionTree(parts[0]!)} at ${conditionTree(parts[1]!)})`;
   if (!node.hasChildren || node.name === "kinds" || node.name === "call") return node.value;
   return `(${parts.map(conditionTree).join(node.name === "value-member" ? "" : " ")})`;
@@ -146,6 +147,7 @@ describe("conditions", () => {
     ["not a == b", "(not (a == b))"],
     ["not a.b is C", "(not ((a.b) is C))"],
     ["a or b and c", "(a or (b and c))"],
+    ["Line[a.id, b].n == c", "(((Line at (a.id), b).n) == c)"],
     ["a and b or c", "((a and b) or c)"],
     ["a and b and c", "((a and b) and c)"],
     ["a implies b implies c", "(a implies (b implies c))"],

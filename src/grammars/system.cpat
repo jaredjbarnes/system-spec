@@ -49,6 +49,7 @@ number = /-?\d+(?:\.\d+)?/
 boolean = "true" | "false"
 literal = long-string | string | number | boolean
 const = "const" + ws ~/ type + ws + identifier + ws? + "=" + ws? + literal + end
+setting = "setting" + ws ~/ type + ws + identifier + ws? + "=" + ws? + literal + end
 
 # Functions and actions
 lambda = "lambda" + ws ~/ identifier + ws? + signature + end
@@ -60,7 +61,8 @@ only-when = ws + "when" + ws + condition
 after = ws + "after" + ws + path
 ensure = "ensure" + ws ~/ condition + only-when? + after? + end
 during = "during" + ws ~/ condition + only-when? + end
-clause = refuse | ensure | during
+uses = "uses" + ws ~/ path + end
+clause = refuse | ensure | during | uses
 clause-line = docs? + clause + trailing-doc?
 clause-lines = (clause-line, ws trim)+
 contract = ws? + open-brace + ws? + clause-lines? + ws? + close-brace
@@ -71,7 +73,9 @@ action = internal? + "action" + ws ~/ identifier + ws? + signature + call-end
 
 # Broadcasts
 event = internal? + "event" + ws ~/ identifier + ws? + field-block
-starts = ws + "starts" + ws + identifier
+# `true` and `false` are identifiers here, so a state can have the name `trusted`.
+first-value = string | number | identifier
+starts = ws + "starts" + ws + first-value
 signal = internal? + "signal" + ws ~/ type + ws + identifier + starts? + end
 
 # Ports. A port is a set of members, or one call.
@@ -87,11 +91,12 @@ shared-port = "port" + ws + path + ws + identifier + end
 
 # The connection of ports to adapters
 wire = path + ws? + "=" + ws? + path + end
-wire-line = docs? + wire + trailing-doc?
+value-wire = path + ws? + "=" + ws? + literal + end
+any-wire = value-wire | wire
+wire-line = docs? + any-wire + trailing-doc?
 wire-lines = (wire-line, ws trim)+
 wire-block = open-brace + ws? + wire-lines? + ws? + close-brace
 
-uses = "uses" + ws ~/ path + end
 source = "source" + ws ~/ string + end
 adapter-member = uses | source
 adapter-line = docs? + adapter-member + trailing-doc?
@@ -100,7 +105,7 @@ adapter-block = open-brace + ws? + adapter-lines? + ws? + close-brace
 adapter-body = adapter-block | end
 adapter = "adapter" + ws ~/ identifier + ws + "fulfills" + ws + path + ws? + adapter-body
 run = "run" + ws ~/ path + end
-assembly-member = run | wire
+assembly-member = run | value-wire | wire
 assembly-line = docs? + assembly-member + trailing-doc?
 assembly-lines = (assembly-line, ws trim)+
 assembly-block = open-brace + ws? + assembly-lines? + ws? + close-brace
@@ -122,12 +127,13 @@ api-block = open-brace + ws? + endpoint-lines? + ws? + close-brace
 api = "api" + ws ~/ identifier + ws? + api-block
 
 embed-body = wire-block | end
-embed-id = ws + "by" + ws + type
+id-failure = ws + "fails" + ws + path
+embed-id = ws + "by" + ws + type + id-failure?
 embed = "embed" + ws ~/ type + ws + identifier + embed-id? + ws? + embed-body
 expose = "expose" + ws ~/ path + end
 reaction = "on" + ws ~/ path + ws + "do" + ws + path + end
 
-system-member = data | enum | oneof | scalar | const | lambda | function | action | event | signal | shared-port | port | embed | expose | reaction
+system-member = data | enum | oneof | scalar | const | setting | lambda | function | action | event | signal | shared-port | port | embed | expose | reaction
 system-line = docs? + system-member + trailing-doc?
 system-lines = (system-line, ws trim)+
 system-block = open-brace + ws? + system-lines? + ws? + close-brace

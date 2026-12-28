@@ -3,7 +3,7 @@ import { type DeclaredSymbol, membersOf } from "./name_table";
 
 export type AddableKind =
   | "system" | "agent" | "api"
-  | "action" | "port" | "event" | "signal" | "embed" | "data" | "enum" | "function" | "lambda"
+  | "action" | "port" | "event" | "signal" | "setting" | "embed" | "data" | "enum" | "function" | "lambda"
   | "tool" | "endpoint";
 
 interface Template {
@@ -22,6 +22,7 @@ const TEMPLATES: Record<AddableKind, Template> = {
   port: { name: "NewPort", text: (name) => `port ${name}();` },
   event: { name: "NewEvent", text: (name) => `event ${name} {\n}` },
   signal: { name: "new_signal", text: (name) => `signal bool ${name};` },
+  setting: { name: "new_setting", text: (name) => `setting int32 ${name} = 0;` },
   // The type has no default, because only the person knows which system to embed.
   embed: { name: "new_part", text: (name) => `embed SystemName ${name};`, first: "SystemName" },
   data: { name: "NewData", text: (name) => `data ${name} {\n}` },
@@ -38,7 +39,7 @@ export function addableKinds(owner: DeclaredSymbol | null): AddableKind[] {
     case undefined:
       return ["system", "agent", "api"];
     case "system":
-      return ["action", "port", "event", "signal", "embed", "data", "enum", "function", "lambda"];
+      return ["action", "port", "event", "signal", "setting", "embed", "data", "enum", "function", "lambda"];
     case "agent":
       return ["tool"];
     case "api":

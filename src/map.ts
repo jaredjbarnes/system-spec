@@ -23,7 +23,8 @@ export interface HiveCell {
 export interface HiveLink {
   from: string;
   to: string;
-  kind: "wire" | "reaction";
+  /** `use` goes from an action to a port or an action that it calls. */
+  kind: "wire" | "reaction" | "use";
 }
 
 export interface MapNode {
@@ -147,6 +148,11 @@ export function hiveLinks(names: NameTable, owner: DeclaredSymbol): HiveLink[] {
     for (const { cell } of wireTargets(names, embed)) {
       if (cell != null) links.push({ from: embed.name, to: cell, kind: "wire" });
     }
+  }
+  for (const { declaration, name } of owner.members.values()) {
+    if (declaration.kind !== "action") continue;
+    const targets = new Set(declaration.contract.uses.map((path) => path.segments[0]!.text));
+    for (const to of targets) links.push({ from: name, to, kind: "use" });
   }
   const cells = new Set(hiveCells(names, owner).map((cell) => cell.name));
   return links.filter((link) => cells.has(link.from) && cells.has(link.to));

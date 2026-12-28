@@ -96,7 +96,7 @@ export class Shapes {
     const given = [to.inputs, ...this._without(to.inputs, toScope, toIds)];
     return needed.some((inputs) => {
       const shape = this._signature({ ...from, inputs }, fromScope);
-      return given.some((other) => this.agree(shape, this._signature({ ...to, inputs: other }, toScope)));
+      return given.some((other) => this.agree(shape, this._signature({ ...to, inputs: other }, toScope, fromIds)));
     });
   }
 
@@ -109,11 +109,15 @@ export class Shapes {
       .flatMap((field) => this._without(fields.filter((f) => f !== field), scope, others));
   }
 
-  private _signature({ inputs, result, failures }: Signature, scope: Scope): string | null {
+  /** A call with an id can also give the failure of that id. */
+  private _signature({ inputs, result, failures }: Signature, scope: Scope, ids: readonly Id[] = []): string | null {
     const from = this._fields(inputs, scope);
     const to = result == null ? "nothing" : this.type(result, scope);
-    const types = failures.map((path) => this.type({ kind: "named", path }, scope));
-    const fails = join(types.sort(), ", ", (text) => (text === "" ? "" : ` fails ${text}`));
+    const types = [
+      ...failures.map((path) => this.type({ kind: "named", path }, scope)),
+      ...ids.flatMap((id) => (id.missing == null ? [] : [this.type({ kind: "named", path: id.missing }, id.scope)])),
+    ];
+    const fails = join([...new Set(types)].sort(), ", ", (text) => (text === "" ? "" : ` fails ${text}`));
     return from != null && to != null && fails != null ? `${from} => ${to}${fails}` : null;
   }
 

@@ -25,7 +25,7 @@ html, body, #root { height: 100%; margin: 0; }
 
 .cell { fill: #55607c; stroke: #0f1320; stroke-width: calc(1px * var(--thin, 1)); }
 .cell.is-empty { fill: #ffffff08; stroke: #ffffff14; }
-.cell-data, .cell-enum, .cell-oneof, .cell-scalar, .cell-const { fill: var(--spec-data); }
+.cell-data, .cell-enum, .cell-oneof, .cell-scalar, .cell-const, .cell-setting { fill: var(--spec-data); }
 .cell-action { fill: var(--spec-action); }
 .cell-port, .cell-tool, .cell-endpoint { fill: var(--spec-port); }
 .cell-event { fill: var(--spec-event); }
@@ -47,6 +47,7 @@ html, body, #root { height: 100%; margin: 0; }
 
 .line { fill: none; stroke: #8391b3; stroke-width: calc(2px * var(--thin, 1)); pointer-events: none; }
 .line-wire { stroke: #ffb27a; }
+.line-use { stroke: #8fc0ff; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }
 .arrow-wire path { fill: #ffb27a; }

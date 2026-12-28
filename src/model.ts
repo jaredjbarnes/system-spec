@@ -36,8 +36,8 @@ export interface Signature {
 export type Value = { span: Span } & (
   | { kind: "name"; name: Name }
   | { kind: "member"; of: Value; name: Name }
-  /** The stored data with a key: `Invoice[id]`. */
-  | { kind: "lookup"; of: Value; key: Value }
+  /** The stored data with a key: `Invoice[id]`, or `Line[invoice, number]`. */
+  | { kind: "lookup"; of: Value; keys: Value[] }
   | { kind: "call"; function: Path; inputs: Value[] }
   | { kind: "literal"; literal: Literal }
 );
@@ -71,11 +71,19 @@ export interface Contract {
   guarantees: (Promise & { after: Path | null })[];
   /** What is true while the call works. */
   progress: Promise[];
+  /** The ports and actions that an action can call. The order has no meaning. */
+  uses: Path[];
 }
 
 export interface Wire {
   port: Path;
   filler: Path;
+}
+
+/** A value for a setting, from an assembly or from the parent of an embedded system. */
+export interface SettingValue {
+  setting: Path;
+  value: Literal;
 }
 
 export interface Reaction {
@@ -105,14 +113,15 @@ export type DeclarationBody =
   | { kind: "data"; fields: Field[]; keys: Name[]; invariants: Condition[]; states: State[] }
   | { kind: "oneof" | "event"; fields: Field[] }
   | { kind: "enum"; values: Name[] }
-  | { kind: "const"; type: TypeExpression; value: Literal }
+  /** An assembly or a parent can change the value of a setting. */
+  | { kind: "const" | "setting"; type: TypeExpression; value: Literal }
   | { kind: "lambda" | "function"; signature: Signature }
   | { kind: "action" | "tool" | "endpoint"; signature: Signature; contract: Contract }
-  /** `starts` tests the first value, for example `floor is Free`. It is null when the author gives no first value. */
+  /** `starts` tests the first value, for example `floor is Free` or `count == 0`. It is null when the author gives no first value. */
   | { kind: "signal"; type: TypeExpression; starts: Condition | null }
   | { kind: "port"; shape: PortShape }
-  /** `by` is the type of the id that finds one system in a `repeated` embed. */
-  | { kind: "embed"; type: TypeExpression; by: TypeExpression | null; wires: Wire[] }
+  /** `by` is for a `repeated` embed. It tells how to find one of the systems. */
+  | { kind: "embed"; type: TypeExpression; by: EmbedId | null; wires: Wire[]; settings: SettingValue[] }
   | {
       kind: "system";
       external: boolean;
@@ -123,7 +132,13 @@ export type DeclarationBody =
   | { kind: "agent"; instructions: Path[]; tools: Declaration[] }
   | { kind: "api"; endpoints: Declaration[] }
   | { kind: "adapter"; port: Path; uses: Path[] }
-  | { kind: "assembly"; runs: Path[]; wires: Wire[] };
+  | { kind: "assembly"; runs: Path[]; wires: Wire[]; settings: SettingValue[] };
+
+export interface EmbedId {
+  type: TypeExpression;
+  /** The failure of a call with an id that no system has. */
+  missing: Path | null;
+}
 
 export type PortShape =
   | { kind: "call"; signature: Signature; contract: Contract }

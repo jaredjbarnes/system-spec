@@ -189,7 +189,7 @@ function isWholeData({ value, data }: KindTest, { signals }: Terms): boolean {
 }
 
 function isResult({ value }: KindTest): boolean {
-  return rootOf(value.kind === "lookup" ? value.key : value) === RESULT;
+  return (value.kind === "lookup" ? value.keys : [value]).some((part) => rootOf(part) === RESULT);
 }
 
 /** The actions or the signals of systems. Those in a port belong to its adapters, so they are not here. */

@@ -77,6 +77,11 @@ system Billing {
 
     ensure Invoice[id] is Paid;
     ensure Invoice[id] is Issued after Declined;
+
+    // What the action can call. The order has no meaning.
+    uses Payments.Charge;
+    uses InvoiceStore.Save;
+    uses Now;
   }
 
   action ReopenInvoice(InvoiceId id) fails (NotFound, WrongStatus) {

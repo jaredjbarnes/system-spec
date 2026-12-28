@@ -144,7 +144,7 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
         onKeyDown={onKeyDown}
       >
         <defs>
-          {["arrow", "arrow-wire", "arrow-reaction"].map((id) => (
+          {["arrow", "arrow-wire", "arrow-reaction", "arrow-use"].map((id) => (
             <marker key={id} id={id} className={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M0,0 L10,5 L0,10 z" />
             </marker>

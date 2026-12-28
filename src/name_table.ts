@@ -1,5 +1,5 @@
 import type { Link } from "./link";
-import type { Declaration, DeclarationOf, Name, Path, SystemFile, TypeExpression } from "./model";
+import type { Declaration, DeclarationOf, EmbedId, Name, Path, SystemFile, TypeExpression } from "./model";
 
 export interface DeclaredSymbol {
   kind: Declaration["kind"];
@@ -12,8 +12,7 @@ export interface DeclaredSymbol {
   ids: readonly Id[];
 }
 
-export interface Id {
-  type: TypeExpression;
+export interface Id extends EmbedId {
   scope: Scope;
 }
 
@@ -150,7 +149,7 @@ export class NameTable {
 
   private _addIds(embed: DeclaredSymbol, part: Symbol): Symbol {
     const { by } = embed.declaration as DeclarationOf<"embed">;
-    const ids = by == null ? embed.ids : [{ type: by, scope: embed.scope }, ...embed.ids];
+    const ids = by == null ? embed.ids : [{ ...by, scope: embed.scope }, ...embed.ids];
     if (ids.length === 0 || !["action", "event", "signal", "embed"].includes(part.kind)) return part;
     const parts = this._withIds.get(embed) ?? new Map<Symbol, Symbol>();
     this._withIds.set(embed, parts);

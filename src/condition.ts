@@ -162,7 +162,7 @@ export class Conditions {
       this._report(value.span, `There is no ${textOf(value)} here.`);
       return null;
     }
-    if (symbol.declaration.kind === "const") return { type: symbol.declaration.type, scope: symbol.scope };
+    if (symbol.declaration.kind === "const" || symbol.declaration.kind === "setting") return { type: symbol.declaration.type, scope: symbol.scope };
     this._report(value.span, `${symbol.fullName} is of the kind "${symbol.kind}". It is not a value.`);
     return null;
   }
@@ -183,20 +183,27 @@ export class Conditions {
 
   private _lookup(value: Extract<Value, { kind: "lookup" }>, terms: Terms): Typed | null {
     const data = this._declared(value.of, terms);
-    const key = this.typeOf(value.key, terms);
+    const given = value.keys.map((key) => this.typeOf(key, terms));
     if (data?.declaration.kind !== "data") {
       this._report(value.of.span, `${textOf(value.of)} is not data.`);
       return null;
     }
     const { keys, fields } = data.declaration;
-    const field = fields.find((f) => f.name === keys[0] || f.name.text === keys[0]?.text);
-    if (field == null) {
+    if (keys.length === 0) {
       this._report(value.of.span, `${data.fullName} has no key.`);
       return null;
     }
-    if (key != null && !this._shapes.agree(this._text(key), this._text({ type: field.type, scope: data.scope }))) {
-      this._report(value.key.span, `${textOf(value.key)} does not have the type of the key ${field.name.text}.`);
+    if (keys.length !== given.length) {
+      this._report(value.span, `${data.fullName} needs ${keys.map((key) => key.text).join(", ")} between the brackets.`);
+      return null;
     }
+    keys.forEach((name, i) => {
+      const field = fields.find((f) => f.name.text === name.text)!;
+      const key = given[i];
+      if (key != null && !this._shapes.agree(this._text(key), this._text({ type: field.type, scope: data.scope }))) {
+        this._report(value.keys[i]!.span, `${textOf(value.keys[i]!)} does not have the type of the key ${name.text}.`);
+      }
+    });
     return { type: { kind: "optional", of: { kind: "named", path: pathOf(value.of)! } }, scope: terms.scope };
   }
 
@@ -301,7 +308,7 @@ export function textOf(value: Value): string {
     case "member":
       return `${textOf(value.of)}.${value.name.text}`;
     case "lookup":
-      return `${textOf(value.of)}[${textOf(value.key)}]`;
+      return `${textOf(value.of)}[${value.keys.map(textOf).join(", ")}]`;
     case "call":
       return `${value.function.segments.map((s) => s.text).join(".")}(${value.inputs.map(textOf).join(", ")})`;
     case "literal":

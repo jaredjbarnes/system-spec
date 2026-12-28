@@ -68,12 +68,14 @@ function exitsOf(names: NameTable, source: string, symbol: DeclaredSymbol): Exit
     return found.kind === "found" ? found.symbol : null;
   };
   const refusals = contractOf(symbol)?.refusals ?? [];
-  return (signatureOf(symbol.declaration)?.failures ?? []).map((failure) => ({
+  const lost = symbol.ids.flatMap(({ missing }) => (missing == null ? [] : [{ failure: missing.segments.at(-1)!.text, when: ["nothing has this id"] }]));
+  const own = (signatureOf(symbol.declaration)?.failures ?? []).map((failure) => ({
     failure: failure.segments.at(-1)!.text,
     when: refusals
       .filter((refusal) => target(refusal.failure) != null && target(refusal.failure) === target(failure))
       .map(({ when }) => source.slice(when.span.start, when.span.end)),
   }));
+  return [...lost, ...own];
 }
 
 function contractOf({ declaration }: DeclaredSymbol): Contract | null {

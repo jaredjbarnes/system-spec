@@ -1,6 +1,6 @@
 import { type Link, relativeLink } from "./link";
 import { Conditions, termsOfCall, termsOfData, termsOfSignal } from "./condition";
-import type { Contract, DeclarationOf, Field, Name, Path, PortShape, Signature, Span, SystemFile, TypeExpression } from "./model";
+import type { Contract, DeclarationOf, Field, Literal, Name, Path, PortShape, Signature, Span, SystemFile, TypeExpression } from "./model";
 import {
   type DeclaredSymbol,
   embeddedType,
@@ -154,6 +154,7 @@ class FileChecker {
         this._unique(declaration.values);
         return this._checkMade(symbol, declaration.values);
       case "const":
+      case "setting":
         return this._checkConst(declaration, scope);
       case "lambda":
       case "function":
@@ -250,11 +251,8 @@ class FileChecker {
   // ─── Rules ────────────────────────────────────────────────
 
   private _checkData(data: DeclaredSymbol, declaration: DeclarationOf<"data">): void {
-    const { fields, keys, invariants, states } = declaration;
+    const { fields, invariants, states } = declaration;
     this._checkFields(fields, data.scope);
-    for (const key of keys.slice(1)) {
-      this._report("duplicate-name", key.span, `${data.fullName} already has the key ${keys[0]!.text}.`);
-    }
     this._unique(states.map((state) => state.name));
 
     const terms = termsOfData(data);
@@ -327,10 +325,32 @@ class FileChecker {
       this._conditions.check(condition, before);
       if (when != null) this._conditions.check(when, before);
     }
+    this._checkUses(call, contract.uses);
   }
 
-  private _checkConst({ type, value }: DeclarationOf<"const">, scope: Scope): void {
+  private _checkUses(call: DeclaredSymbol, uses: Path[]): void {
+    const { scope } = call;
+    const seen = new Set<Symbol>();
+    for (const path of uses) {
+      if (call.kind !== "action" || scope.kind !== "system") {
+        this._report("wrong-contract", path.span, "Only an action of a system can say what it uses.");
+        continue;
+      }
+      const used = this._expect(path, scope, ["action", "port"]);
+      if (used.kind === "unknown") continue;
+      const isPart = scope.members.has(path.segments[0]!.text) && (used.kind === "action" || path.segments.length === 1);
+      if (!isPart) this._report("wrong-kind", path.span, `${used.fullName} is not a part of this system. Use a port.`);
+      if (seen.has(used)) this._report("duplicate-name", path.span, `${used.fullName} is already in this contract.`);
+      seen.add(used);
+    }
+  }
+
+  private _checkConst({ type, value }: DeclarationOf<"const" | "setting">, scope: Scope): void {
     this._checkType(type, scope);
+    this._checkValue(type, scope, value);
+  }
+
+  private _checkValue(type: TypeExpression, scope: Scope, value: Literal): void {
     const shape = this._shapes.type(type, scope);
     if (shape == null) return;
     const expected = shape === "bool" ? "boolean" : NUMBER_TYPES.has(shape) ? "number" : shape;
@@ -364,8 +384,11 @@ class FileChecker {
   private _checkExposure(path: Path, system: DeclaredSymbol): void {
     const first = path.segments[0]!;
     const embed = this._expect({ segments: [first], span: first.span }, system, ["embed"]);
-    if (embed.kind === "embed" && path.segments.length > 1) {
-      this._expect(path, system, ["action", "event", "signal", "embed"]);
+    if (embed.kind !== "embed" || embed.declaration.kind !== "embed") return;
+    const part = path.segments.length > 1 ? this._expect(path, system, ["action", "event", "signal", "embed"]) : embed;
+    const { by } = embed.declaration;
+    if (by != null && by.missing == null && (part.kind === "action" || part.kind === "embed")) {
+      this._report("wrong-contract", path.span, `Tell what a caller gets when nothing has the id. Add \`fails\` and a failure to the \`by\` of ${embed.name}.`);
     }
   }
 
@@ -380,9 +403,16 @@ class FileChecker {
     };
     // The action is in one of many systems. Its id comes from the event, or from a field with that type.
     for (const id of action.ids.map(shapeOf)) {
-      const isField = event.declaration.fields.some((f) => this._shapes.agree(id, this._shapes.type(f.type, event.scope)));
-      if (!takeId(id) && !isField) {
+      if (takeId(id)) continue;
+      const inputs = new Set(action.declaration.signature.inputs.map((input) => input.name.text));
+      const free = event.declaration.fields.filter(
+        ({ name, type }) => !inputs.has(name.text) && this._shapes.agree(id, this._shapes.type(type, event.scope)),
+      );
+      if (free.length === 0) {
         this._report("event-mismatch", span, `${action.fullName} needs an id that ${event.fullName} does not have.`);
+      } else if (free.length > 1) {
+        const choices = free.map(({ name }) => name.text).join(" and ");
+        this._report("event-mismatch", span, `${choices} can each be the id of ${action.fullName}. Give each one its own type.`);
       }
     }
     for (const input of action.declaration.signature.inputs) {
@@ -426,14 +456,15 @@ class FileChecker {
     }
   }
 
-  private _checkEmbed(embed: DeclaredSymbol, { name, type, by, wires }: DeclarationOf<"embed">): void {
+  private _checkEmbed(embed: DeclaredSymbol, { name, type, by, wires, settings }: DeclarationOf<"embed">): void {
     const contained = embeddedType(type);
     if (contained.kind !== "named") {
       this._report("wrong-kind", name.span, "Only a system or an agent can be embedded.");
       return;
     }
     if (by != null) {
-      this._checkType(by, embed.scope);
+      this._checkType(by.type, embed.scope);
+      if (by.missing != null) this._expect(by.missing, embed.scope, ["data"]);
       if (type.kind !== "repeated") this._report("wrong-kind", name.span, "Only a repeated embed has ids. Add `repeated`.");
     }
     if (this._expect(contained.path, embed.scope, ["system", "agent"]).kind === "unknown") return;
@@ -448,15 +479,43 @@ class FileChecker {
     for (const { port: portPath, filler } of wires) {
       const first = portPath.segments[0]!;
       const port = portPath.segments.length === 1 ? system.members.get(first.text) : undefined;
+      if (port?.kind === "setting") {
+        this._fill(port, portPath, filled);
+        this._checkSettingSource(port, filler, embed.scope);
+        continue;
+      }
       if (port == null || !isEntry(port)) {
         this._report("unknown-name", portPath.span, `${system.fullName} has no port with this name.`);
         this._expect(filler, embed.scope, ["adapter", "port", "action"]);
         continue;
       }
       this._fill(port, portPath, filled);
-      this._checkEmbedFiller(port, filler, embed.scope, by == null ? [] : [{ type: by, scope: embed.scope }]);
+      this._checkEmbedFiller(port, filler, embed.scope, by == null ? [] : [{ ...by, scope: embed.scope }]);
+    }
+    for (const { setting: path, value } of settings) {
+      const setting = path.segments.length === 1 ? system.members.get(path.segments[0]!.text) : undefined;
+      if (setting?.declaration.kind !== "setting") {
+        this._report("unknown-name", path.span, `${system.fullName} has no setting with this name.`);
+        continue;
+      }
+      this._fill(setting, path, filled);
+      this._checkValue(setting.declaration.type, setting.scope, value);
     }
     this._checkFilled(system, filled, name.span);
+  }
+
+  /** The value of a setting can come from a constant, or from a setting of the parent. */
+  private _checkSettingSource(setting: DeclaredSymbol, path: Path, scope: Scope): void {
+    const source = this._expect(path, scope, ["setting", "const"]);
+    if (source.kind === "unknown" || source.kind === "builtin") return;
+    if (source.kind === "setting" && source.scope !== scope) {
+      this._report("wrong-kind", path.span, `${source.fullName} is not a setting of this system.`);
+      return;
+    }
+    const typeOf = ({ declaration, scope: from }: DeclaredSymbol) =>
+      declaration.kind === "setting" || declaration.kind === "const" ? this._shapes.type(declaration.type, from) : null;
+    if (this._shapes.agree(typeOf(setting), typeOf(source))) return;
+    this._report("wrong-value", path.span, `${source.fullName} and ${setting.fullName} have different types.`);
   }
 
   private _checkEmbedFiller(port: DeclaredSymbol, path: Path, parent: Scope, ids: Id[]): void {
@@ -486,14 +545,43 @@ class FileChecker {
 
   /** An action can fill a port that is one call, when the shapes are equal. */
   private _checkDirect(entry: DeclaredSymbol, action: DeclaredSymbol, path: Path, ids: Id[] = []): void {
+    const idShapes = action.ids.map(({ type, scope }) => this._shapes.type(type, scope));
+    if (new Set(idShapes).size < idShapes.length) {
+      this._report("wrong-shape", path.span, `${action.fullName} needs two ids of one type. Give each one its own type.`);
+      return;
+    }
     if (this._shapes.callAgrees(entry, action, ids)) return;
     this._report("wrong-shape", path.span, `${action.fullName} and ${entry.fullName} do not have the same shape. Use an adapter.`);
   }
 
-  private _checkAssembly(assembly: DeclaredSymbol, { name, runs, wires }: DeclarationOf<"assembly">): void {
+  private _checkAssembly(assembly: DeclaredSymbol, { name, runs, wires, settings }: DeclarationOf<"assembly">): void {
     const filled = new Set<Symbol>();
     const joins: { path: Path; owner: DeclaredSymbol; used: DeclaredSymbol[] }[] = [];
+    const isSetting = (path: Path) => {
+      const found = this._names.resolve(path, assembly.scope);
+      return found.kind === "found" && found.symbol.kind === "setting";
+    };
+    const addSetting = (path: Path): DeclaredSymbol | null => {
+      const setting = this._expect(path, assembly.scope, ["setting"]);
+      if (setting.kind !== "setting") return null;
+      if (path.segments.map((segment) => segment.text).join(".") !== setting.fullName) {
+        this._report("wrong-kind", path.span, "This setting is in an embedded system. The parent system gives its value.");
+        return null;
+      }
+      this._fill(setting, path, filled);
+      if (setting.scope.kind !== "file") joins.push({ path, owner: setting.scope, used: [] });
+      return setting;
+    };
+    for (const { setting: path, value } of settings) {
+      const setting = addSetting(path);
+      if (setting?.declaration.kind === "setting") this._checkValue(setting.declaration.type, setting.scope, value);
+    }
     for (const { port: portPath, filler: fillerPath } of wires) {
+      if (isSetting(portPath)) {
+        const setting = addSetting(portPath);
+        if (setting != null) this._checkSettingSource(setting, fillerPath, assembly.scope);
+        continue;
+      }
       const port = this._expectTopLevelPort(portPath, assembly.scope);
       const filler = this._expect(fillerPath, assembly.scope, ["adapter", "action"]);
       if (port == null) continue;
@@ -538,7 +626,7 @@ class FileChecker {
   }
 
   private _fill(port: DeclaredSymbol, path: Path, filled: Set<Symbol>): void {
-    if (filled.has(port)) this._report("duplicate-name", path.span, `${port.fullName} already has an adapter.`);
+    if (filled.has(port)) this._report("duplicate-name", path.span, `${port.fullName} is already set here.`);
     filled.add(port);
   }
 

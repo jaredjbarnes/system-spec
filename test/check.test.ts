@@ -253,12 +253,13 @@ describe("signals in conditions", () => {
 
 describe("the first value of a signal", () => {
   it.each([
-    "signal D d starts ^Missing;", "signal bool on starts ^Full;", "signal D d starts ^missing;",
+    "signal D d starts ^Missing;", "signal bool on starts ^Full;", "signal D d starts ^missing;", "signal int32 n starts ^false;", "signal bool on starts ^0;",
   ])("reports %s", (signal) => {
     expectProblem("wrong-condition", `data D { bool a; state Full { a; } } system S { ${signal} }`);
   });
 
-  it.each(["signal D d starts Full;", "signal optional D d starts missing;", "signal repeated D list starts empty;"])("accepts %s", (signal) => {
+  it.each(["signal D d starts Full;", "signal optional D d starts missing;", "signal repeated D list starts empty;", "signal int32 n starts 0;",
+    "signal bool on starts false;", 'signal string text starts "none";'])("accepts %s", (signal) => {
     expect(found({ "a.system": `data D { bool a; state Full { a; } } system S { ${signal} }` })).toEqual([]);
   });
 });
@@ -271,7 +272,6 @@ describe("states", () => {
     ["state-overlap", data("state A { status is OPEN | DONE; } state ^B { status is not OPEN; }")],
     ["state-gap", `enum Status { OPEN, DONE } data ^D { Status status; state A { status is OPEN; } }`],
     ["duplicate-name", data("state A { status is OPEN; } state ^A { status is DONE; }")],
-    ["duplicate-name", "data D { key string a; key string ^b; }"],
   ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
 
   it("does not claim an overlap that it cannot prove", () => {
@@ -352,11 +352,11 @@ describe("an agent in a system", () => {
 });
 
 describe("many embedded systems with an id", () => {
-  const CHAT = `scalar Id; system Chat { action Say(string text); event Said { string text; } port Save(string text); }`;
+  const CHAT = `scalar Id; data Lost {} system Chat { action Say(string text); event Said { string text; } port Save(string text); }`;
 
   it.each([
-    ["the id is one more input of an exposed action", `system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; port Keep(string text); }
-      api A { endpoint Say(Id chat, string text); } assembly T { run A; run P; A.Say = P.Say; P.Keep = K; } adapter K fulfills P.Keep;`],
+    ["the id is one more input of an exposed action", `system P { embed repeated Chat chats by Id fails Lost { Save = Keep; } expose chats.Say; port Keep(string text); }
+      api A { endpoint Say(Id chat, string text) fails (Lost); } assembly T { run A; run P; A.Say = P.Say; P.Keep = K; } adapter K fulfills P.Keep;`],
     ["the parent can get the id from a port", "system P { embed repeated Chat chats by Id { Save = Keep; } action Keep(Id chat, string text); }"],
     ["the parent can get the id from a port with members", `system P { embed repeated C all by Id { Log = Log; }
       port Log { action Add(Id owner, string text); event Full { Id owner; } } }
@@ -366,9 +366,9 @@ describe("many embedded systems with an id", () => {
     ["the id goes from an event to an action", `system P { embed repeated Chat chats by Id { Save = Keep; } on chats.Said do chats.Say; action Keep(string text); }`],
     ["the id comes from a field of an event", `system P { embed repeated Chat chats by Id { Save = Keep; } on Heard do chats.Say;
       event Heard { Id chat; string text; } action Keep(string text); }`],
-    ["two levels need two ids", `scalar Room; system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; action Keep(string text); }
-      system Q { embed repeated P rooms by Room; expose rooms.Say; }
-      api A { endpoint Say(Room room, Id chat, string text); } assembly T { run A; run Q; A.Say = Q.Say; }`],
+    ["two levels need two ids", `scalar Room; system P { embed repeated Chat chats by Id fails Lost { Save = Keep; } expose chats.Say; action Keep(string text); }
+      system Q { embed repeated P rooms by Room fails Lost; expose rooms.Say; }
+      api A { endpoint Say(Room room, Id chat, string text) fails (Lost); } assembly T { run A; run Q; A.Say = Q.Say; }`],
   ])("accepts this: %s", (_, text) => {
     expect(found({ "a.system": `${CHAT} ${text}` })).toEqual([]);
   });
@@ -376,12 +376,22 @@ describe("many embedded systems with an id", () => {
   it.each([
     ["wrong-kind", "system P { embed Chat ^chat by Id { Save = Keep; } action Keep(string text); }"],
     ["unknown-name", "system P { embed repeated Chat chats by ^Missing { Save = Keep; } action Keep(string text); }"],
-    ["wrong-shape", `system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; action Keep(string text); }
+    ["wrong-shape", `system P { embed repeated Chat chats by Id fails Lost { Save = Keep; } expose chats.Say; action Keep(string text); }
       api A { endpoint Say(string text); } assembly T { run A; run P; A.Say = ^P.Say; }`],
     ["wrong-shape", "system P { embed repeated Chat chats by Id { Save = ^Keep; } action Keep(int64 chat, string text); }"],
     ["wrong-shape", "system P { embed repeated Chat chats { Save = ^Keep; } action Keep(Id chat, string text); }"],
     ["event-mismatch", `system P { embed repeated Chat chats by Id { Save = Keep; } on Heard do ^chats.Say;
       event Heard { string text; } action Keep(string text); }`],
+    ["wrong-shape", `system P { embed repeated Chat chats by Id fails Lost { Save = Keep; } expose chats.Say; action Keep(string text); }
+      api A { endpoint Say(Id chat, string text); } assembly T { run A; run P; A.Say = ^P.Say; }`],
+    ["wrong-contract", "system P { embed repeated Chat chats by Id { Save = Keep; } expose ^chats.Say; action Keep(string text); }"],
+    ["wrong-contract", "system P { embed repeated Chat chats by Id { Save = Keep; } expose ^chats; action Keep(string text); }"],
+    ["unknown-name", "system P { embed repeated Chat chats by Id fails ^Gone { Save = Keep; } action Keep(string text); }"],
+    ["event-mismatch", `system P { embed repeated Chat chats by Id { Save = Keep; } on Heard do ^chats.Say;
+      event Heard { Id from; Id to; string text; } action Keep(string text); }`],
+    ["wrong-shape", `system P { embed repeated Chat chats by Id fails Lost { Save = Keep; } expose chats.Say; action Keep(string text); }
+      system Q { embed repeated P rooms by Id fails Lost; expose rooms.Say; }
+      api A { endpoint Say(Id room, Id chat, string text) fails (Lost); } assembly T { run A; run Q; A.Say = ^Q.Say; }`],
     ["event-mismatch", `system P { embed repeated Chat chats by Id { Save = Keep; } on chats.Said do ^Two;
       action Two(Id from, Id to); action Keep(string text); }`],
   ])("reports %s in %s", (code, text) => expectProblem(code, `${CHAT} ${text}`));
@@ -395,4 +405,59 @@ describe("a system that contains itself", () => {
   it("is permitted through a different system", () => {
     expect(found({ "a.system": "system A { embed B b; } system B { embed repeated A parts; }" })).toEqual([]);
   });
+});
+
+describe("keys with more than one field", () => {
+  const go = (clause: string) => `data No {} data Line { key string order; key int64 number; int64 size; }
+    system S { action Go(string order, int64 number) fails (No) { ${clause} } }`;
+
+  it("find data with all of the fields", () => {
+    expect(found({ "a.system": go("refuse No when Line[order, number] is missing; ensure Line[order, number].size > 0;") })).toEqual([]);
+  });
+
+  it.each(["^Line[order]", "^Line[order, number, number]", "Line[^number, number]", "Line[order, ^order]"])("report %s", (value) => {
+    expectProblem("wrong-condition", go(`refuse No when ${value} is missing;`));
+  });
+});
+
+describe("settings", () => {
+  const PARTS = `const int32 FEW = 3; const string NAME = "x"; system C { setting int32 limit = 5; setting bool loud = false; }`;
+
+  it("have a value from the system, its parent or an assembly", () => {
+    expect(found({ "a.system": `${PARTS} data No {}
+      system P { setting int32 most = 9; embed C one { limit = most; loud = true; } embed C two { limit = FEW; } embed C three;
+        action Go(int32 n) fails (No) { refuse No when n > most; } }
+      assembly T { run P; run C; P.most = 12; C.limit = FEW; }` })).toEqual([]);
+  });
+
+  it.each([
+    ["wrong-value", 'system S { setting int32 limit = ^"many"; }'],
+    ["wrong-value", `${PARTS} assembly T { run C; C.limit = ^true; }`],
+    ["wrong-value", `${PARTS} assembly T { run C; C.limit = ^NAME; }`],
+    ["wrong-value", `${PARTS} system P { embed C c { limit = ^1.5; } }`],
+    ["unknown-name", `${PARTS} system P { embed C c { ^lost = 1; } }`],
+    ["unknown-name", `${PARTS} assembly T { run C; C.^lost = 1; }`],
+    ["duplicate-name", `${PARTS} assembly T { run C; C.limit = 1; ^C.limit = 2; }`],
+    ["not-run", `${PARTS} assembly T { ^C.limit = 1; }`],
+    ["wrong-kind", `${PARTS} system P { embed C c { limit = ^C.limit; } }`],
+    ["wrong-kind", `${PARTS} assembly T { run C; ^FEW = 1; }`],
+  ])("report %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("the things that an action uses", () => {
+  const PARTS = "system C { action Do(); port Out(); } system Other { action Far(); }";
+  const go = (uses: string) => `${PARTS} system S { port Log { action Add(); } port Now(); embed C c { Out = Now; } action Go() { ${uses} } action Next(); }`;
+
+  it("are ports and actions of its own system", () => {
+    expect(found({ "a.system": go("uses Log.Add; uses Now; uses c.Do; uses Next;") })).toEqual([]);
+  });
+
+  it.each([
+    ["wrong-kind", go("uses ^Other.Far;")],
+    ["wrong-kind", go("uses ^c.Out;")],
+    ["wrong-kind", go("uses ^c;")],
+    ["unknown-name", go("uses Log.^Lost;")],
+    ["duplicate-name", go("uses Now; uses ^Now;")],
+    ["wrong-contract", "system S { port Now(); port In() { uses ^Now; } }"],
+  ])("report %s in %s", (code, marked) => expectProblem(code, marked));
 });

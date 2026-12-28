@@ -34,6 +34,8 @@ an editor changes the text.
 | `by` | The type of the id that finds one system in a `repeated` embed. |
 | `expose` | Puts a part of an embedded system on the public side. |
 | `const` | A value with a name. |
+| `setting` | A value that an assembly, or the parent of an embedded system, can change. |
+| `uses` | In an action: a port or an action that it can call. In an adapter: the system that it calls. |
 | `agent` | Instructions, and the tools that a model can use. |
 | `tool` | A port that is one call, for an agent. An adapter fulfills it. |
 | `api` | Endpoints that the outside can call. |
@@ -93,7 +95,8 @@ an editor changes the text.
     that state and the move out of it. If no `ensure` gives the next state, the data goes back.
 33. The contract of an action can read the signals of its own system: `refuse PrinterBusy when
     printer is Busy;`. An invariant cannot, and the contract of a port with one call cannot.
-34. `signal Door door starts OPEN;` gives the first value of a signal. It is a state or an enum value.
+34. `signal Door door starts OPEN;` gives the first value of a signal. It is a state, an enum
+    value, a number, a text, `true` or `false`.
 35. When a signal holds an enum, the values of the enum are its states, and the map draws the state
     machine. Use `state` when a state includes more than one field.
 36. A file can declare a port, and many systems can use it: `port Files workspace;`. An adapter that
@@ -105,7 +108,15 @@ an editor changes the text.
     then has one more input or field of the type `ChatId`. The name of that input is free.
 40. The same is true for the ports of `chats`. The parent can fill them with a call that has one more
     input of the type `ChatId`, because it knows which chat calls.
-41. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
+41. `embed repeated Chat chats by ChatId fails NotFound;` tells what a caller gets when nothing has
+    the id. It is necessary when the parent exposes an action of `chats`.
+42. If two values can each be the id, the checker reports an error. It does not choose one.
+43. Data can have more than one `key`. You then find it with all of them: `Line[invoice, number]`.
+44. `setting int32 limit = 5;` has a default. An assembly can change it: `Billing.limit = 9;`. A
+    parent can change it too, with a value, a `const` or a setting of its own.
+45. `uses Payments.Charge;` in an action is a list with no order. The language does not show the steps
+    of an action. Select an action on the map to see lines to the things that it uses.
+46. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
 
 ## The draft
 
