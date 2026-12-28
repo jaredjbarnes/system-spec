@@ -11,6 +11,7 @@ export type WriteOutcome =
 /** The `.system` files in one folder. It never reads or writes a different file. */
 export class SpecFolder {
   readonly root: string;
+  private _lastWrite: Promise<unknown> = Promise.resolve();
 
   constructor(folder: string) {
     this.root = resolve(folder);
@@ -27,7 +28,14 @@ export class SpecFolder {
   }
 
   /** `base` is the text that the change started from. It is null for a new file. */
-  async write(file: string, text: string, base: string | null): Promise<WriteOutcome> {
+  write(file: string, text: string, base: string | null): Promise<WriteOutcome> {
+    // One write at a time. If not, two writes can compare with the same text, and one is lost.
+    const write = this._lastWrite.then(() => this._write(file, text, base));
+    this._lastWrite = write.catch(() => {});
+    return write;
+  }
+
+  private async _write(file: string, text: string, base: string | null): Promise<WriteOutcome> {
     const reason = refusal(file);
     if (reason != null) return { kind: "refused", reason };
     const path = join(this.root, file);

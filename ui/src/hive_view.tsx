@@ -16,12 +16,14 @@ export interface CellHandlers {
 export function HiveView(props: {
   names: NameTable;
   owner: DeclaredSymbol;
+  /** The cells in a different order from the text. */
+  cells?: HiveCell[];
   center: Point;
   radius: number;
   handlers?: CellHandlers;
 }) {
   const { names, owner, center, radius, handlers } = props;
-  const comb = honeycomb(hiveCells(names, owner), center, radius);
+  const comb = honeycomb(props.cells ?? hiveCells(names, owner), center, radius);
   if (comb.cellRadius < MIN_CELL_RADIUS) return <Outline owner={owner} comb={comb} />;
   return (
     <g>

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   type Address,
   addressOf,
@@ -13,9 +14,10 @@ import {
   symbolAt,
 } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
-import { Canvas, Line } from "./canvas";
+import { around, Canvas, Line } from "./canvas";
 import { HiveView } from "./hive_view";
 import {
+  arrangeCells,
   FOCUS_CELL_RADIUS,
   hexagon,
   honeycomb,
@@ -24,9 +26,11 @@ import {
   NODE_RADIUS,
   outlineRadius,
   placeNeighbors,
+  type PlacedNode,
   placeMap,
   type Point,
   ringsFor,
+  untangleNeighbors,
 } from "./layout";
 import type { MapPresenter } from "./map_presenter";
 
@@ -36,26 +40,30 @@ interface ViewProps {
 }
 
 export function FullMapView({ names, presenter }: ViewProps) {
-  const { nodes, edges } = placeMap(mapNodes(names), mapEdges(names));
+  const { nodes, edges } = useMemo(() => placeMap(mapNodes(names), mapEdges(names)), [names]);
   const at = new Map(nodes.map((node) => [node.id, node]));
+  const cellsOf = ({ symbol, entries }: PlacedNode) => arrangeCells(hiveCells(names, symbol), entries);
   const entryPoint = ({ from, entry }: MapEdge) => {
-    const { symbol, center } = at.get(from)!;
-    const comb = honeycomb(hiveCells(names, symbol), center, NODE_RADIUS);
+    const node = at.get(from)!;
+    const comb = honeycomb(cellsOf(node), node.center, NODE_RADIUS);
     return shift(comb.cells.find((place) => place.cell?.name === entry)!.center, comb.cellRadius);
   };
   return (
-    <Canvas points={[...nodes.map((node) => node.center), ...edges.flatMap((edge) => edge.via)]} margin={NODE_RADIUS + 70}>
+    <Canvas points={[...nodes.flatMap((node) => around(node.center, NODE_RADIUS + 36, NODE_RADIUS + 76)), ...edges.flatMap((edge) => edge.via)]} margin={16}>
       {edges.map((edge) => (
         <Line
           key={`${edge.from}.${edge.entry} ${edge.to}`}
           points={[entryPoint(edge), ...edge.via, shift(at.get(edge.to)!.center, -NODE_RADIUS - 16)]}
         />
       ))}
-      {nodes.map(({ id, symbol, center }) => (
+      {nodes.map((node) => {
+        const { id, symbol, center } = node;
+        return (
         <Door key={id} label={symbol.name} tag={tagOf(symbol)} center={center} radius={NODE_RADIUS} onOpen={() => presenter.open([id])}>
-          <HiveView names={names} owner={symbol} center={center} radius={NODE_RADIUS} />
+          <HiveView names={names} owner={symbol} cells={cellsOf(node)} center={center} radius={NODE_RADIUS} />
         </Door>
-      ))}
+        );
+      })}
     </Canvas>
   );
 }
@@ -63,13 +71,12 @@ export function FullMapView({ names, presenter }: ViewProps) {
 export function SystemView(props: ViewProps & { address: Address; selected: string | null }) {
   const { names, presenter, address, selected } = props;
   const owner = symbolAt(names, address)!;
-  const cells = hiveCells(names, owner);
+  const { cells, neighbors } = untangleNeighbors(hiveCells(names, owner), neighborsOf(names, address));
   const radius = outlineRadius(ringsFor(cells), FOCUS_CELL_RADIUS);
   const center = { x: 0, y: 0 };
   const comb = honeycomb(cells, center, radius);
   const cellAt = new Map(comb.cells.flatMap((c) => (c.cell == null ? [] : [[c.cell.name, c.center] as const])));
 
-  const neighbors = neighborsOf(names, address);
   const places = placeNeighbors(neighbors, radius);
   const reach = radius + FOCUS_CELL_RADIUS;
 
@@ -93,7 +100,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
   };
 
   return (
-    <Canvas points={[{ x: -reach, y: -reach }, { x: reach, y: reach }, ...places.values()]} margin={NEIGHBOR_RADIUS + 40}>
+    <Canvas points={[...around(center, reach), ...[...places.values()].flatMap((place) => around(place, NEIGHBOR_RADIUS + 24, NEIGHBOR_RADIUS + 52))]} margin={16}>
       {neighbors.left.map((item) => (
         <Line key={item.id} points={[shift(places.get(`left:${item.id}`)!, NEIGHBOR_RADIUS + 12), { x: -reach, y: 0 }]} />
       ))}
@@ -111,6 +118,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
       <HiveView
         names={names}
         owner={owner}
+        cells={cells}
         center={center}
         radius={radius}
         handlers={{

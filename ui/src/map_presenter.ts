@@ -29,6 +29,8 @@ export type Screen =
 export interface TextPlace {
   file: string;
   index: number;
+  /** The end of the text to select. Without it, there is only a cursor. */
+  end?: number;
 }
 
 /** Holds the place on the map and the selected cell. */
@@ -41,7 +43,10 @@ export class MapPresenter {
   private _workspace: Workspace | null = null;
   private _address: Address;
   private _selected: string | null = null;
-  private _focused: string | null = null;
+  /** The cells at the last drawing. They find a selected cell again after a person renames it. */
+  private _cellNames: string[] = [];
+  private _hasFocus = false;
+  private _shown: DeclaredSymbol | null = null;
   private readonly _subscription: ISubscription<FilesState>;
   private readonly _stop: () => void;
 
@@ -59,7 +64,7 @@ export class MapPresenter {
     return this._screen.broadcast;
   }
 
-  /** The declaration on the screen. It changes when the user goes to a different one. */
+  /** The declaration that the user went to. An edit does not change it, so the cursor does not jump. */
   get focusBroadcast(): IBroadcast<TextPlace | null> {
     return this._focus.broadcast;
   }
@@ -72,6 +77,7 @@ export class MapPresenter {
   select(cell: string | null): void {
     this._selected = cell;
     this._show();
+    this._sendFocus();
   }
 
   dispose(): void {
@@ -97,12 +103,15 @@ export class MapPresenter {
     const names = broken.size === 0 ? current.names : open(this._sources).names;
     this._workspace = { names, problems: current.problems };
     this._show();
+    if (!this._hasFocus) this._sendFocus();
   }
 
   private _move(address: Address): void {
     this._address = address;
     this._selected = null;
+    this._cellNames = [];
     this._show();
+    this._sendFocus();
   }
 
   private _show(): void {
@@ -113,23 +122,28 @@ export class MapPresenter {
     while (address.length > 0 && symbolAt(names, address) == null) address = address.slice(0, -1);
 
     const owner = symbolAt(names, address);
-    const cell = owner && hiveCells(names, owner).find((c) => c.name === this._selected);
-    const shown = cell?.symbol ?? owner;
+    const cells = owner == null ? [] : hiveCells(names, owner);
+    const cellNames = cells.map((c) => c.name);
+    if (this._selected != null && !cellNames.includes(this._selected) && cells.length === this._cellNames.length) {
+      this._selected = cellNames[this._cellNames.indexOf(this._selected)] ?? this._selected;
+    }
+    this._cellNames = cellNames;
+    const cell = cells.find((c) => c.name === this._selected);
+    this._shown = cell?.symbol ?? owner;
     this._screen.set({
       kind: "ready",
       names,
       problems,
       address,
       selected: cell?.name ?? null,
-      details: shown && detailsOf(names, this._sources, shown),
+      details: this._shown && detailsOf(names, this._sources, this._shown),
     });
-    this._setFocus(shown);
   }
 
-  private _setFocus(shown: DeclaredSymbol | null): void {
-    const key = shown && `${fileOf(shown)} ${shown.fullName}`;
-    if (key === this._focused) return;
-    this._focused = key;
+  private _sendFocus(): void {
+    if (this._workspace == null) return;
+    this._hasFocus = true;
+    const shown = this._shown;
     this._focus.set(shown && { file: fileOf(shown), index: shown.declaration.span.start });
   }
 }

@@ -13,6 +13,14 @@ export function Line({ points }: { points: Point[] }) {
   return <path className="line" markerEnd="url(#arrow)" d={path} />;
 }
 
+/** The corners of the space that an item uses. The names are below the items, so `below` can be larger. */
+export function around({ x, y }: Point, size: number, below = size): Point[] {
+  return [
+    { x: x - size, y: y - size },
+    { x: x + size, y: y + below },
+  ];
+}
+
 /** Scales the drawing to the space that is available. */
 export function Canvas({ points, margin, children }: { points: Point[]; margin: number; children: React.ReactNode }) {
   const xs = points.map((p) => p.x);

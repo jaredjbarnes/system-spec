@@ -103,8 +103,11 @@ if there are errors.
 
 ## The editor
 
-Select **Edit** to open the text beside the map.
+The panel beside the map has two sides. **View** shows the details, and **Edit** shows the text. Drag
+the edge of the panel to change its width, or select **Hide** to give the map all the space.
 
+- **+ Add** puts a new tile in the place on the map: a system, an action, a port, an event, and more.
+  The editor selects its name, so you can write the name and then the details.
 - The editor follows the map. Click a cell, and the editor goes to its text.
 - The map changes while you write. Cmd+S or Ctrl+S saves the file.
 - While the text has a syntax error, the map shows the last correct text of that file.
@@ -121,6 +124,7 @@ The server accepts connections only from your computer. It writes only `.system`
 - Click a system to go into it. Click a cell to see its text and its adapters.
 - Click data to see its fields, the data around it and its states. The arrows are the actions that
   move it from one state to the next. A dashed red arrow is a failure.
+- The map can change the order of the connected ports, so fewer lines cross.
 - An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
 
 ## The grammar

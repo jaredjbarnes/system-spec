@@ -64,6 +64,13 @@ it("does not write when the file is different from the base", async () => {
   expect(await readFile(join(folder, "a.system"), "utf8")).toBe("one");
 });
 
+it("saves only one of two changes to the same text", async () => {
+  const outcomes = await Promise.all([put("a.system", "mine", "one"), put("a.system", "yours", "one")]);
+  expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(["conflict", "saved"]);
+  const saved = outcomes[0].kind === "saved" ? "mine" : "yours";
+  expect(await readFile(join(folder, "a.system"), "utf8")).toBe(saved);
+});
+
 it.each(["../secret.system", "/secret.system", "a/../../secret.system", "a.txt", ".hidden/a.system", "node_modules/a.system"])(
   "refuses to write %s",
   async (file) => {

@@ -133,6 +133,8 @@ const PASS_HEIGHT = 50;
 
 export interface PlacedNode extends MapNode {
   center: Point;
+  /** The names of the connected cells, from the top to the bottom. */
+  entries: string[];
 }
 
 export interface PlacedEdge extends MapEdge {
@@ -149,50 +151,158 @@ export interface PlacedMap {
 interface Slot {
   id: string;
   node: MapNode | null;
-  /** The slots in the previous column that connect to this one. */
-  before: { id: string; order: number }[];
 }
 
-/** Puts each node to the right of the nodes that use it. */
+/** A part of a line, from a slot to a slot in the next column. */
+interface Segment {
+  from: string;
+  to: string;
+}
+
+/** Puts each node to the right of the nodes that use it, with few crosses between the lines. */
 export function placeMap(nodes: readonly MapNode[], edges: readonly MapEdge[]): PlacedMap {
   const columnOf = new Map(nodes.map((node) => [node.id, depth(node.id, edges, new Set())]));
   const columns: Slot[][] = Array.from({ length: Math.max(0, ...columnOf.values()) + 1 }, () => []);
-  for (const node of nodes) columns[columnOf.get(node.id)!]!.push({ id: node.id, node, before: [] });
+  for (const node of nodes) columns[columnOf.get(node.id)!]!.push({ id: node.id, node });
 
-  const passes = edges.map((edge, order) => {
-    const start = columnOf.get(edge.from)!;
+  const segments: Segment[] = [];
+  const passes = edges.map((edge) => {
     const end = columnOf.get(edge.to)!;
     const ids: string[] = [];
-    let previous = edge.from;
-    for (let column = start + 1; column < end; column++) {
+    for (let column = columnOf.get(edge.from)! + 1; column < end; column++) {
       const id = `${edge.from}.${edge.entry} ${edge.to} ${column}`;
-      columns[column]!.push({ id, node: null, before: [{ id: previous, order }] });
+      columns[column]!.push({ id, node: null });
       ids.push(id);
-      previous = id;
     }
-    if (end > start) columns[end]!.find((slot) => slot.id === edge.to)!.before.push({ id: previous, order });
+    const stops = [edge.from, ...ids, edge.to];
+    // A line that goes back to a previous column has no segments, so it does not change the order.
+    if (columnOf.get(edge.from)! < end) stops.slice(1).forEach((to, i) => segments.push({ from: stops[i]!, to }));
     return { edge, ids };
   });
 
-  const at = new Map<string, Point>();
-  columns.forEach((slots, column) => {
-    // A slot goes near the average height of the slots that connect to it. This prevents most
-    // crosses. The order of the ports decides between slots that connect to the same node.
-    const target = (slot: Slot) =>
-      slot.before.reduce((sum, { id, order }) => sum + (at.get(id)?.y ?? 0) + order / edges.length, 0) / Math.max(1, slot.before.length);
-    const sorted = column === 0 ? slots : [...slots].sort((a, b) => target(a) - target(b));
+  const heights = heightsOf(untangle(columns, segments));
+  const at = (id: string, column: number): Point => ({ x: column * COLUMN_WIDTH, y: heights.get(id)! });
+  const placedEdges = passes.map(({ edge, ids }) => ({
+    ...edge,
+    via: ids.map((id, i) => at(id, columnOf.get(edge.from)! + 1 + i)),
+  }));
+  return {
+    nodes: nodes.map((node) => {
+      const next = ({ to, via }: PlacedEdge) => via[0]?.y ?? heights.get(to)!;
+      const lines = placedEdges.filter((edge) => edge.from === node.id).map((edge) => ({ entry: edge.entry, y: next(edge) }));
+      return { ...node, center: at(node.id, columnOf.get(node.id)!), entries: byHeight(lines) };
+    }),
+    edges: placedEdges,
+  };
+}
+
+/** The height of each slot. The slots of a column go around the middle. */
+function heightsOf(columns: readonly Slot[][]): Map<string, number> {
+  const heights = new Map<string, number>();
+  for (const slots of columns) {
     const height = (slot: Slot) => (slot.node == null ? PASS_HEIGHT : NODE_HEIGHT);
-    let y = -sorted.reduce((sum, slot) => sum + height(slot), 0) / 2;
-    for (const slot of sorted) {
-      at.set(slot.id, { x: column * COLUMN_WIDTH, y: y + height(slot) / 2 });
+    let y = -slots.reduce((sum, slot) => sum + height(slot), 0) / 2;
+    for (const slot of slots) {
+      heights.set(slot.id, y + height(slot) / 2);
       y += height(slot);
     }
-  });
+  }
+  return heights;
+}
 
-  return {
-    nodes: nodes.map((node) => ({ ...node, center: at.get(node.id)! })),
-    edges: passes.map(({ edge, ids }) => ({ ...edge, via: ids.map((id) => at.get(id)!) })),
+const SWEEPS = 8;
+
+/**
+ * Finds an order for each column that gives few crosses, and then short lines. The best order of
+ * all is too slow to find, so this does two things. It moves the slots near the slots that they
+ * connect to, and then it exchanges two adjacent slots while that helps. An exchange that does not
+ * help does not occur, so the order of the files stays when it is equally good.
+ */
+function untangle(columns: Slot[][], segments: readonly Segment[]): Slot[][] {
+  let best = columns;
+  let bestCost = costOf(columns, segments);
+  const keep = (candidate: Slot[][]) => {
+    const cost = costOf(candidate, segments);
+    if (!isBetter(cost, bestCost)) return false;
+    best = candidate;
+    bestCost = cost;
+    return true;
   };
+
+  let current = columns;
+  for (let sweep = 0; sweep < SWEEPS; sweep++) {
+    const isForward = sweep % 2 === 0;
+    const order = columns.map((_, i) => (isForward ? i : columns.length - 1 - i));
+    for (const column of order) {
+      const heights = heightsOf(current);
+      const target = ({ id }: Slot) => {
+        const linked = segments.flatMap(({ from, to }) => (isForward ? (to === id ? [from] : []) : from === id ? [to] : []));
+        return linked.length === 0 ? heights.get(id)! : average(linked.map((other) => heights.get(other)!));
+      };
+      current = current.map((slots, i) => (i === column ? [...slots].sort((a, b) => target(a) - target(b)) : slots));
+    }
+    keep(current);
+  }
+
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let column = 0; column < best.length; column++) {
+      for (let i = 0; i + 1 < best[column]!.length; i++) {
+        const slots = [...best[column]!];
+        [slots[i], slots[i + 1]] = [slots[i + 1]!, slots[i]!];
+        if (keep(best.map((other, c) => (c === column ? slots : other)))) improved = true;
+      }
+    }
+  }
+  return best;
+}
+
+interface Cost {
+  crosses: number;
+  length: number;
+  /** The pairs of entries in one node that must change places. */
+  moves: number;
+}
+
+function isBetter(a: Cost, b: Cost): boolean {
+  if (a.crosses !== b.crosses) return a.crosses < b.crosses;
+  if (Math.abs(a.length - b.length) > 0.01) return a.length < b.length;
+  return a.moves < b.moves;
+}
+
+function costOf(columns: readonly Slot[][], segments: readonly Segment[]): Cost {
+  const heights = heightsOf(columns);
+  const columnOf = new Map(columns.flatMap((slots, i) => slots.map((slot) => [slot.id, i] as const)));
+  const lines = segments.map(({ from, to }) => ({ column: columnOf.get(from)!, start: heights.get(from)!, end: heights.get(to)! }));
+  let crosses = 0;
+  let moves = 0;
+  lines.forEach((a, i) => {
+    for (const b of lines.slice(i + 1)) {
+      if (a.column !== b.column) continue;
+      if ((a.start - b.start) * (a.end - b.end) < 0) crosses++;
+      if (a.start === b.start && a.end > b.end) moves++;
+    }
+  });
+  return { crosses, moves, length: lines.reduce((sum, line) => sum + Math.abs(line.start - line.end), 0) };
+}
+
+/** The entries in the order of the things that they connect to. Then their lines do not cross. */
+function byHeight(lines: readonly { entry: string; y: number }[]): string[] {
+  const heights = new Map<string, number[]>();
+  for (const { entry, y } of lines) heights.set(entry, [...(heights.get(entry) ?? []), y]);
+  return [...heights].sort(([, a], [, b]) => average(a) - average(b)).map(([entry]) => entry);
+}
+
+function average(values: readonly number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+/** Puts the connected cells in the given order. The other cells keep their places. */
+export function arrangeCells(cells: readonly HiveCell[], entries: readonly string[]): HiveCell[] {
+  const isConnected = (cell: HiveCell) => entries.includes(cell.name);
+  const connected = cells.filter(isConnected).sort((a, b) => entries.indexOf(a.name) - entries.indexOf(b.name));
+  return cells.map((cell) => (isConnected(cell) ? connected.shift()! : cell));
 }
 
 /** The longest chain of users. A chain that comes back to a node stops there. */
@@ -215,6 +325,15 @@ export function placeNeighbors({ left, right }: Neighbors, radius: number): Map<
       { x: side === "left" ? -x : x, y: (i - (items.length - 1) / 2) * NEIGHBOR_RADIUS * 3.5 },
     ]);
   return new Map([...column("left", left), ...column("right", right)]);
+}
+
+/** Orders the used systems by their ports, and then the ports by their systems, so few lines cross. */
+export function untangleNeighbors(cells: readonly HiveCell[], neighbors: Neighbors): { cells: HiveCell[]; neighbors: Neighbors } {
+  const placeOf = (name: string) => cells.findIndex((cell) => cell.name === name);
+  const height = (item: Neighbors["right"][number]) => average(item.cells.map(placeOf));
+  const right = [...neighbors.right].sort((a, b) => height(a) - height(b));
+  const entries = byHeight(right.flatMap((item, y) => item.cells.map((entry) => ({ entry, y }))));
+  return { cells: arrangeCells(cells, entries), neighbors: { left: neighbors.left, right } };
 }
 
 // ─── Text ───────────────────────────────────────────────────

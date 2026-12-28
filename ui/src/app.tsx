@@ -1,15 +1,15 @@
 import { useSignalValue } from "@j13b/react-state";
-import { BodyText, Button, Caption, HBody, Header, HStack, Page, SidebarEnd, Spacer, Theme, Title, Toggle, VBody, VStack } from "@j13b/ui";
+import { BodyText, Button, Caption, HBody, HStack, Page, Theme, Title, VBody, VStack } from "@j13b/ui";
 import { midnightStyleSheet } from "@j13b/ui/themes/midnight";
-import type { Problem } from "../../src/check";
 import type { Details } from "../../src/details";
 import { type Address, isData, symbolAt } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
+import { AddMenu } from "./add_menu";
 import { DataView } from "./data_view";
-import { EditorPanel } from "./editor_panel";
 import type { EditorPresenter } from "./editor_presenter";
 import type { MapPresenter } from "./map_presenter";
 import { FullMapView, SystemView } from "./map_view";
+import { SidePanel } from "./side_panel";
 import type { SpecFiles } from "./spec_files";
 
 export interface AppProps {
@@ -20,43 +20,28 @@ export interface AppProps {
 
 export function App({ files, map, editor }: AppProps) {
   const screen = useSignalValue(map.screenBroadcast);
-  const { isOpen } = useSignalValue(editor.stateBroadcast);
   const isReady = screen.kind === "ready";
   return (
     <Theme styleSheets={[midnightStyleSheet]} className="app">
       <Page>
-        <Header>
-          <HStack gap="4px" vAlign="center">
-            <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
-            <Spacer fillSpaceWeight={1} />
-            <Toggle size="sm" selected={isOpen} onSelectedChange={() => editor.toggle()}>
-              Edit
-            </Toggle>
-          </HStack>
-        </Header>
         <HBody height="fill">
           <VBody height="fill" className="map-area">
-            {screen.kind === "loading" && <BodyText>The files load.</BodyText>}
-            {screen.kind === "failed" && <BodyText>The files did not load. {screen.message}</BodyText>}
+            {screen.kind === "loading" && <BodyText className="map-message">The files load.</BodyText>}
+            {screen.kind === "failed" && <BodyText className="map-message">The files did not load. {screen.message}</BodyText>}
             {isReady && screen.names.files().length === 0 && (
-              <BodyText className="empty-hint">This folder has no .system files. Select Edit to make the first one.</BodyText>
+              <BodyText className="map-message">This folder has no .system files. Select Add to make the first one.</BodyText>
             )}
             {isReady && <Place names={screen.names} presenter={map} address={screen.address} selected={screen.selected} />}
+            <HStack className="breadcrumb" width="auto" gap="4px" vAlign="center">
+              <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
+              <AddMenu editor={editor} />
+            </HStack>
             <Legend />
           </VBody>
-          {isReady && isOpen && (
-            <SidebarEnd width="min(620px, 48vw)">
-              <EditorPanel files={files} editor={editor} names={screen.names} problems={screen.problems} />
-              <Problems problems={screen.problems} files={files} editor={editor} />
-            </SidebarEnd>
-          )}
-          {isReady && !isOpen && (screen.details != null || screen.problems.length > 0) && (
-            <SidebarEnd width="380px">
-              <VBody height="fill" overflowY="auto" padding="16px" gap="16px">
-                <Problems problems={screen.problems} files={files} editor={editor} />
-                {screen.details && <DetailsView details={screen.details} />}
-              </VBody>
-            </SidebarEnd>
+          {isReady && (
+            <SidePanel files={files} editor={editor} names={screen.names} problems={screen.problems}>
+              {screen.details && <DetailsView details={screen.details} />}
+            </SidePanel>
           )}
         </HBody>
       </Page>
@@ -82,31 +67,6 @@ function Breadcrumb({ address, presenter }: { address: Address; presenter: MapPr
       </Button>
     </HStack>
   ));
-}
-
-function Problems({ problems, files, editor }: { problems: Problem[]; files: SpecFiles; editor: EditorPresenter }) {
-  if (problems.length === 0) return null;
-  const goTo = ({ file, line, column }: Problem) => {
-    const state = files.stateBroadcast.get();
-    const text = state.kind === "ready" ? (state.files.get(file)?.text ?? "") : "";
-    const lineStart = text.split("\n").slice(0, line - 1).reduce((sum, item) => sum + item.length + 1, 0);
-    editor.goTo({ file, index: lineStart + column - 1 });
-  };
-  return (
-    <VStack className="problems" gap="8px">
-      {problems.map((problem) => (
-        <button
-          key={`${problem.file}:${problem.line}:${problem.column}:${problem.message}`}
-          type="button"
-          className={`problem is-${problem.severity}`}
-          onClick={() => goTo(problem)}
-        >
-          <Caption>{`${problem.file}:${problem.line}:${problem.column}`}</Caption>
-          <BodyText>{problem.message}</BodyText>
-        </button>
-      ))}
-    </VStack>
-  );
 }
 
 function DetailsView({ details }: { details: Details }) {

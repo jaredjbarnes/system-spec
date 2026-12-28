@@ -58,7 +58,9 @@ export function TextEditor(props: TextEditorProps) {
     if (target == null || target.file !== file) return;
     const editor = view.current!;
     const index = Math.min(target.index, editor.state.doc.length);
-    editor.dispatch({ selection: { anchor: index }, effects: EditorView.scrollIntoView(index, { y: "start", yMargin: 24 }) });
+    const end = target.end == null ? index : Math.min(target.end, editor.state.doc.length);
+    editor.dispatch({ selection: { anchor: index, head: end }, effects: EditorView.scrollIntoView(index, { y: "start", yMargin: 24 }) });
+    if (target.end != null) editor.focus();
   }, [target, file]);
 
   useEffect(() => {

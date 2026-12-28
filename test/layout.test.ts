@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { open } from "../src/check";
 import { type HiveCell, hiveCells, type MapNode, mapNodes, type Side, symbolAt } from "../src/map";
-import { distance, honeycomb, NODE_RADIUS, nameLines, placeMap } from "../ui/src/layout";
+import { arrangeCells, distance, honeycomb, NODE_RADIUS, nameLines, type PlacedMap, placeMap, untangleNeighbors } from "../ui/src/layout";
 
 const CENTER = { x: 0, y: 0 };
 
@@ -45,6 +45,61 @@ describe("honeycomb", () => {
     const comb = honeycomb(cellsOf("system S { embed C a; embed C b; } system C {}"), CENTER, 100);
     const [a, b] = comb.cells.filter((c) => c.cell != null).map((c) => c.center);
     expect(distance(a!, b!)).toBeGreaterThan(comb.cellRadius * 3);
+  });
+});
+
+/** Counts the lines that cross between two columns. It uses the order of the entries of a node. */
+function crosses({ nodes: placed, edges }: PlacedMap): number {
+  const node = (id: string) => placed.find((n) => n.id === id)!;
+  const segments = edges.flatMap(({ from, entry, to, via }) => {
+    const { center, entries } = node(from);
+    const start = { x: center.x, y: center.y + entries.indexOf(entry) / 100 };
+    const stops = [start, ...via, node(to).center];
+    return stops.slice(1).map((end, i) => ({ start: stops[i]!, end }));
+  });
+  return segments
+    .flatMap((a, i) => segments.slice(i + 1).map((b) => [a, b] as const))
+    .filter(([a, b]) => a.start.x === b.start.x && (a.start.y - b.start.y) * (a.end.y - b.end.y) < 0).length;
+}
+
+const edge = (from: string, entry: string, to: string) => ({ from, entry, to });
+
+describe("the crosses", () => {
+  it.each([
+    ["nodes in the opposite order", ["A", "B", "C", "X", "Y", "Z"], [edge("A", "P", "Z"), edge("B", "P", "Y"), edge("C", "P", "X")]],
+    ["ports in the opposite order", ["A", "B", "X", "Y"], [edge("A", "P", "Y"), edge("A", "Q", "X"), edge("B", "P", "Y")]],
+    ["a long line", ["A", "B", "M", "X"], [edge("A", "P", "M"), edge("A", "Q", "X"), edge("B", "P", "X"), edge("M", "P", "X")]],
+    [
+      "three columns",
+      ["A", "B", "M", "N", "X", "Y"],
+      [edge("A", "P", "N"), edge("B", "P", "M"), edge("N", "P", "X"), edge("M", "P", "Y")],
+    ],
+  ])("are absent for %s", (_, ids, edges) => {
+    expect(crosses(placeMap(nodes(...ids), edges))).toBe(0);
+  });
+
+  it("keeps the order of the text when there is nothing to improve", () => {
+    const { nodes: placed } = placeMap(nodes("A", "B", "C"), []);
+    expect(placed.map((n) => n.center.y)).toEqual([...placed.map((n) => n.center.y)].sort((a, b) => a - b));
+  });
+
+  it("are absent around one system, and a port with no line keeps its place", () => {
+    const cells = cellsOf("system S { port P(); port Q(); port R(); port T(); }");
+    const [symbol] = nodes("X");
+    const item = (id: string, ...entries: string[]) => ({ id, label: id, address: [id], symbol: symbol!.symbol, cells: entries });
+    const result = untangleNeighbors(cells, { left: [], right: [item("X", "T"), item("Y", "P", "R")] });
+    expect(result.neighbors.right.map((n) => n.id)).toEqual(["Y", "X"]);
+    expect(result.cells.map((cell) => cell.name)).toEqual(["P", "Q", "R", "T"]);
+
+    const mixed = untangleNeighbors(cells, { left: [], right: [item("X", "R"), item("Y", "P", "T")] });
+    const order = mixed.neighbors.right.flatMap((n) => n.cells);
+    expect(mixed.cells.map((cell) => cell.name).filter((name) => name !== "Q")).toEqual(order);
+    expect(mixed.cells[1]!.name).toBe("Q");
+  });
+
+  it("does not lose a cell when it changes the order", () => {
+    const cells = cellsOf("system S { action A(); port P(); port Q(); }");
+    expect(arrangeCells(cells, ["Q", "P"]).map((cell) => cell.name)).toEqual(["A", "Q", "P"]);
   });
 });
 
