@@ -54,6 +54,27 @@ describe("honeycomb", () => {
     expect(columns.size).toBe(rows);
   });
 
+  it.each([
+    ["events", (i: number) => `event E${i} {}`, 6],
+    ["signals", (i: number) => `signal bool s${i};`, 6],
+    ["all four sides", (i: number) => `action A${i}(); port P${i}(); event E${i} {} signal bool s${i};`, 7],
+  ])("puts 30 %s into rows, and each tile has its own place", (_, line, rings) => {
+    const cells = cellsOf(`system S { ${repeat(30, line)} data D {} }`);
+    expect(ringsFor(cells)).toBe(rings);
+    const comb = honeycomb(cells, CENTER, 100);
+    const placed = comb.cells.flatMap((c) => (c.cell == null ? [] : [c]));
+    expect(placed.map((c) => c.cell!.name).sort()).toEqual(cells.map((c) => c.name).sort());
+    const places = new Set(comb.cells.map(({ center }) => `${center.x.toFixed(3)},${center.y.toFixed(3)}`));
+    expect(places.size).toBe(comb.cells.length);
+    // Each side stays on its side of the center.
+    for (const { cell, center } of placed) {
+      if (cell!.side === "top") expect(center.y).toBeLessThan(0);
+      if (cell!.side === "bottom") expect(center.y).toBeGreaterThan(0);
+      if (cell!.side === "left") expect(center.x).toBeLessThan(0);
+      if (cell!.side === "right") expect(center.x).toBeGreaterThan(0);
+    }
+  });
+
   it("keeps the arrows between the rows and the inside free", () => {
     const comb = honeycomb(cellsOf(`system S { ${repeat(28, (i) => `action A${i}();`)} ${repeat(24, (i) => `data D${i} {}`)} }`), CENTER, 100);
     const on = (side: Side) => comb.cells.filter((c) => c.cell?.side === side).map((c) => c.center);
