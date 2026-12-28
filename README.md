@@ -113,7 +113,7 @@ The server accepts connections only from your computer. It writes only `.system`
 
 ## The map
 
-- **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
+- **Left:** ports, tools and endpoints. **Right:** actions. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
 - Click a system to go into it. Click a cell to see its text and its adapters.
 - Click data to see its fields, the data around it and its states. The arrows are the actions that

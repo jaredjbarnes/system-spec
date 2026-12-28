@@ -49,15 +49,15 @@ describe("honeycomb", () => {
 });
 
 describe("the full map", () => {
-  it("puts a node to the right of its users, and takes long lines past the nodes between", () => {
+  it("puts a node to the left of its users, and takes long lines past the nodes between", () => {
     const { nodes: placed, edges } = placeMap(nodes("Api", "Agent", "Billing"), [
       { from: "Api", entry: "Pay", to: "Billing" },
       { from: "Api", entry: "Ask", to: "Agent" },
       { from: "Agent", entry: "Tool", to: "Billing" },
     ]);
     const x = (id: string) => placed.find((n) => n.id === id)!.center.x;
-    expect(x("Api")).toBeLessThan(x("Agent"));
-    expect(x("Agent")).toBeLessThan(x("Billing"));
+    expect(x("Api")).toBeGreaterThan(x("Agent"));
+    expect(x("Agent")).toBeGreaterThan(x("Billing"));
 
     const agent = placed.find((n) => n.id === "Agent")!.center;
     const [pass] = edges[0]!.via;

@@ -9,6 +9,7 @@ import {
   mapEdges,
   mapNodes,
   type Neighbor,
+  type Neighbors,
   neighborsOf,
   symbolAt,
 } from "../../src/map";
@@ -41,14 +42,15 @@ export function FullMapView({ names, presenter }: ViewProps) {
   const entryPoint = ({ from, entry }: MapEdge) => {
     const { symbol, center } = at.get(from)!;
     const comb = honeycomb(hiveCells(names, symbol), center, NODE_RADIUS);
-    return shift(comb.cells.find((place) => place.cell?.name === entry)!.center, comb.cellRadius);
+    return shift(comb.cells.find((place) => place.cell?.name === entry)!.center, -comb.cellRadius);
   };
   return (
     <Canvas points={[...nodes.map((node) => node.center), ...edges.flatMap((edge) => edge.via)]} margin={NODE_RADIUS + 70}>
       {edges.map((edge) => (
         <Line
           key={`${edge.from}.${edge.entry} ${edge.to}`}
-          points={[entryPoint(edge), ...edge.via, shift(at.get(edge.to)!.center, -NODE_RADIUS - 16)]}
+          direction="left"
+          points={[entryPoint(edge), ...edge.via, shift(at.get(edge.to)!.center, NODE_RADIUS + 16)]}
         />
       ))}
       {nodes.map(({ id, symbol, center }) => (
@@ -79,10 +81,10 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
     else presenter.select(cell.name);
   };
 
-  const neighbor = (side: "left" | "right", item: Neighbor) => {
-    const place = places.get(`${side}:${item.id}`)!;
+  const neighbor = (group: keyof Neighbors, item: Neighbor) => {
+    const place = places.get(`${group}:${item.id}`)!;
     return (
-      <Door key={`${side}:${item.id}`} label={item.label} tag={tagOf(item.symbol)} center={place} radius={NEIGHBOR_RADIUS} onOpen={() => presenter.open(item.address)}>
+      <Door key={`${group}:${item.id}`} label={item.label} tag={tagOf(item.symbol)} center={place} radius={NEIGHBOR_RADIUS} onOpen={() => presenter.open(item.address)}>
         {item.symbol.kind === "port" ? (
           <polygon className="cell cell-port" points={hexagon(place, NEIGHBOR_RADIUS * 0.6, "flat")} />
         ) : (
@@ -94,16 +96,17 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
 
   return (
     <Canvas points={[{ x: -reach, y: -reach }, { x: reach, y: reach }, ...places.values()]} margin={NEIGHBOR_RADIUS + 40}>
-      {neighbors.left.map((item) => (
-        <Line key={item.id} points={[shift(places.get(`left:${item.id}`)!, NEIGHBOR_RADIUS + 12), { x: -reach, y: 0 }]} />
+      {neighbors.users.map((item) => (
+        <Line key={item.id} direction="left" points={[shift(places.get(`users:${item.id}`)!, -NEIGHBOR_RADIUS - 12), { x: reach, y: 0 }]} />
       ))}
-      {neighbors.right.flatMap((item) =>
+      {neighbors.uses.flatMap((item) =>
         item.cells.map((cell) => (
           <Line
             key={`${item.id} ${cell}`}
+            direction="left"
             points={[
-              shift(cellAt.get(cell) ?? { x: radius, y: 0 }, FOCUS_CELL_RADIUS),
-              shift(places.get(`right:${item.id}`)!, -NEIGHBOR_RADIUS - 12),
+              shift(cellAt.get(cell) ?? { x: -radius, y: 0 }, -FOCUS_CELL_RADIUS),
+              shift(places.get(`uses:${item.id}`)!, NEIGHBOR_RADIUS + 12),
             ]}
           />
         )),
@@ -121,8 +124,8 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
       {hiveLinks(names, owner).map(({ from, to, kind }) => (
         <InnerLine key={`${kind} ${from} ${to}`} kind={kind} from={cellAt.get(from)!} to={cellAt.get(to)!} />
       ))}
-      {neighbors.left.map((item) => neighbor("left", item))}
-      {neighbors.right.map((item) => neighbor("right", item))}
+      {neighbors.users.map((item) => neighbor("users", item))}
+      {neighbors.uses.map((item) => neighbor("uses", item))}
     </Canvas>
   );
 }

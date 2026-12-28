@@ -70,10 +70,10 @@ describe("a hive", () => {
     expect(hiveCells(names, shop).map((c) => `${c.side} ${c.kind} ${c.name}`)).toEqual([
       "inside embed cart",
       "inside embed checkout",
-      "left action Close",
+      "right action Close",
       "bottom signal busy",
-      "right port Bills",
-      "left action Submit",
+      "left port Bills",
+      "right action Submit",
     ]);
   });
 
@@ -93,19 +93,19 @@ describe("a hive", () => {
 
 describe("neighbors", () => {
   it("shows the users and the used systems of a top-level system", () => {
-    const { left, right } = neighborsOf(names, [SHOP]);
-    expect(side(left)).toEqual([{ label: "Site", address: ["edge.system:Site"], cells: [] }]);
-    expect(side(right)).toEqual([{ label: "Billing", address: ["shop.system:Billing"], cells: ["Bills"] }]);
+    const { users, uses } = neighborsOf(names, [SHOP]);
+    expect(side(users)).toEqual([{ label: "Site", address: ["edge.system:Site"], cells: [] }]);
+    expect(side(uses)).toEqual([{ label: "Billing", address: ["shop.system:Billing"], cells: ["Bills"] }]);
   });
 
   it("shows the parent, the siblings and the parent ports of an embedded system", () => {
-    const { left, right } = neighborsOf(names, [SHOP, "checkout"]);
-    expect(side(left)).toEqual([{ label: "Shop", address: [SHOP], cells: [] }]);
-    expect(side(right)).toEqual([
+    const { users, uses } = neighborsOf(names, [SHOP, "checkout"]);
+    expect(side(users)).toEqual([{ label: "Shop", address: [SHOP], cells: [] }]);
+    expect(side(uses)).toEqual([
       { label: "cart", address: [SHOP, "cart"], cells: ["Items"] },
       { label: "Shop.Bills", address: [SHOP], cells: ["Bills"] },
     ]);
-    expect(side(neighborsOf(names, [SHOP, "cart"]).left).map((n) => n.label)).toEqual(["Shop", "checkout"]);
+    expect(side(neighborsOf(names, [SHOP, "cart"]).users).map((n) => n.label)).toEqual(["Shop", "checkout"]);
   });
 
   it("finds nothing at an address that does not exist", () => {
@@ -156,7 +156,7 @@ it("links an embedded system that fills the port of a different one", () => {
     system B { action Go(); } system C { port In(); }`]]));
   const parent = symbolAt(inner, ["a.system:P"])!;
   expect(hiveLinks(inner, parent)).toEqual([{ from: "c", to: "b", kind: "wire" }]);
-  expect(side(neighborsOf(inner, ["a.system:P", "c"]).right)).toEqual([
+  expect(side(neighborsOf(inner, ["a.system:P", "c"]).uses)).toEqual([
     { label: "b", address: ["a.system:P", "b"], cells: ["In"] },
   ]);
 });
