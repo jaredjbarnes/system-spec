@@ -94,6 +94,8 @@ interface Declared {
   /** The text of the `///` comments. */
   doc: string;
   span: Span;
+  /** True for an action, an event or a signal that only its own system can use. */
+  internal: boolean;
 }
 
 export type Declaration = Declared & DeclarationBody;
@@ -109,7 +111,8 @@ export type DeclarationBody =
   /** `starts` tests the first value, for example `floor is Free`. It is null when the author gives no first value. */
   | { kind: "signal"; type: TypeExpression; starts: Condition | null }
   | { kind: "port"; shape: PortShape }
-  | { kind: "embed"; type: TypeExpression; wires: Wire[] }
+  /** `by` is the type of the id that finds one system in a `repeated` embed. */
+  | { kind: "embed"; type: TypeExpression; by: TypeExpression | null; wires: Wire[] }
   | {
       kind: "system";
       external: boolean;
@@ -124,7 +127,9 @@ export type DeclarationBody =
 
 export type PortShape =
   | { kind: "call"; signature: Signature; contract: Contract }
-  | { kind: "members"; members: Declaration[] };
+  | { kind: "members"; members: Declaration[] }
+  /** The shape is in a port that a file declares. */
+  | { kind: "shared"; port: Path };
 
 export type DeclarationOf<K extends Declaration["kind"]> = Extract<Declaration, { kind: K }>;
 

@@ -65,12 +65,14 @@ clause-line = docs? + clause + trailing-doc?
 clause-lines = (clause-line, ws trim)+
 contract = ws? + open-brace + ws? + clause-lines? + ws? + close-brace
 call-end = contract | end
-action = "action" + ws ~/ identifier + ws? + signature + call-end
+# Only the system and the systems in it can use an internal part.
+internal = "internal" + ws
+action = internal? + "action" + ws ~/ identifier + ws? + signature + call-end
 
 # Broadcasts
-event = "event" + ws ~/ identifier + ws? + field-block
+event = internal? + "event" + ws ~/ identifier + ws? + field-block
 starts = ws + "starts" + ws + identifier
-signal = "signal" + ws ~/ type + ws + identifier + starts? + end
+signal = internal? + "signal" + ws ~/ type + ws + identifier + starts? + end
 
 # Ports. A port is a set of members, or one call.
 port-member = action | event | signal
@@ -80,6 +82,8 @@ port-block = open-brace + ws? + port-lines? + ws? + close-brace
 port-call = signature + call-end
 port-shape = port-block | port-call
 port = "port" + ws ~/ identifier + ws? + port-shape
+# A system can use a port that a file declares. This has no cut, because `port Now()` starts the same.
+shared-port = "port" + ws + path + ws + identifier + end
 
 # The connection of ports to adapters
 wire = path + ws? + "=" + ws? + path + end
@@ -118,11 +122,12 @@ api-block = open-brace + ws? + endpoint-lines? + ws? + close-brace
 api = "api" + ws ~/ identifier + ws? + api-block
 
 embed-body = wire-block | end
-embed = "embed" + ws ~/ type + ws + identifier + ws? + embed-body
+embed-id = ws + "by" + ws + type
+embed = "embed" + ws ~/ type + ws + identifier + embed-id? + ws? + embed-body
 expose = "expose" + ws ~/ path + end
 reaction = "on" + ws ~/ path + ws + "do" + ws + path + end
 
-system-member = data | enum | oneof | scalar | const | lambda | function | action | event | signal | port | embed | expose | reaction
+system-member = data | enum | oneof | scalar | const | lambda | function | action | event | signal | shared-port | port | embed | expose | reaction
 system-line = docs? + system-member + trailing-doc?
 system-lines = (system-line, ws trim)+
 system-block = open-brace + ws? + system-lines? + ws? + close-brace
@@ -134,7 +139,7 @@ import-names = (identifier, comma trim)+
 import-block = open-brace + ws? + import-names + ws? + close-brace
 import-file = "import" + ws? ~/ import-block + ws? + "from" + ws? + string + end
 
-declaration = import-file | system | agent | api | adapter | assembly | data | enum | oneof | scalar | const | lambda | function
+declaration = import-file | system | agent | api | port | adapter | assembly | data | enum | oneof | scalar | const | lambda | function
 declaration-line = docs? + declaration + trailing-doc?
 declaration-lines = (declaration-line, ws trim)+
 file = ws? + declaration-lines + ws?

@@ -1,9 +1,10 @@
 import { type Link, relativeLink } from "./link";
 import { Conditions, termsOfCall, termsOfData, termsOfSignal } from "./condition";
-import type { Contract, DeclarationOf, Field, Name, Path, Signature, Span, SystemFile, TypeExpression } from "./model";
+import type { Contract, DeclarationOf, Field, Name, Path, PortShape, Signature, Span, SystemFile, TypeExpression } from "./model";
 import {
   type DeclaredSymbol,
   embeddedType,
+  type Id,
   membersOf,
   NameTable,
   type Scope,
@@ -166,10 +167,7 @@ class FileChecker {
         if (declaration.starts != null) this._conditions.check(declaration.starts, termsOfSignal(symbol));
         return;
       case "port":
-        if (declaration.shape.kind === "call") {
-          this._checkCall(symbol, declaration.shape);
-        }
-        return this._checkMembers(symbol);
+        return this._checkPort(symbol, declaration.shape);
       case "embed":
         return this._checkEmbed(symbol, declaration);
       case "system":
@@ -196,7 +194,7 @@ class FileChecker {
     if (found.kind === "found") return found.symbol;
     const { name, owner } = found;
     if (found.kind === "private") {
-      this._report("private-name", name.span, `${name.text} is embedded in ${owner}. Only ${owner} can use it.`);
+      this._report("private-name", name.span, `${name.text} is not public. Only ${owner} can use it.`);
     } else {
       const message = owner == null ? `There is no ${name.text} here.` : `${owner} has no ${name.text}.`;
       this._report("unknown-name", name.span, message);
@@ -374,9 +372,23 @@ class FileChecker {
   private _checkReaction(event: DeclaredSymbol, action: DeclaredSymbol, span: Span): void {
     if (event.declaration.kind !== "event" || action.declaration.kind !== "action") return;
     const fields = new Map(event.declaration.fields.map((field) => [field.name.text, field]));
+    const shapeOf = ({ type, scope }: Id) => this._shapes.type(type, scope);
+    const ids = event.ids.map(shapeOf);
+    const takeId = (shape: string | null) => {
+      const index = ids.findIndex((id) => this._shapes.agree(id, shape));
+      return index >= 0 && ids.splice(index, 1).length > 0;
+    };
+    // The action is in one of many systems. Its id comes from the event, or from a field with that type.
+    for (const id of action.ids.map(shapeOf)) {
+      const isField = event.declaration.fields.some((f) => this._shapes.agree(id, this._shapes.type(f.type, event.scope)));
+      if (!takeId(id) && !isField) {
+        this._report("event-mismatch", span, `${action.fullName} needs an id that ${event.fullName} does not have.`);
+      }
+    }
     for (const input of action.declaration.signature.inputs) {
       const field = fields.get(input.name.text);
       if (field == null) {
+        if (takeId(this._shapes.type(input.type, action.scope))) continue;
         this._report("event-mismatch", span, `${action.fullName} needs ${input.name.text}. ${event.fullName} does not have it.`);
       } else if (
         !this._shapes.agree(this._shapes.type(field.type, event.scope), this._shapes.type(input.type, action.scope))
@@ -399,17 +411,36 @@ class FileChecker {
 
   // ─── Ports and adapters ───────────────────────────────────
 
-  private _checkEmbed(embed: DeclaredSymbol, { name, type, wires }: DeclarationOf<"embed">): void {
-    const contained = embeddedType(type);
-    if (contained.kind !== "named") {
-      this._report("wrong-kind", name.span, "Only a system can be embedded.");
+  private _checkPort(port: DeclaredSymbol, shape: PortShape): void {
+    if (shape.kind === "call") return this._checkCall(port, shape);
+    if (shape.kind === "shared") {
+      const shared = this._expect(shape.port, port.scope, ["port"]);
+      if (shared.kind === "port" && this._names.portOf(port) == null) {
+        this._report("wrong-kind", shape.port.span, `${shared.fullName} is in a system. A system can share only a port that a file declares.`);
+      }
       return;
     }
-    if (this._expect(contained.path, embed.scope, ["system"]).kind === "unknown") return;
-    const system = this._names.embeddedSystem(embed);
+    this._checkMembers(port);
+    for (const { internal, name } of shape.members) {
+      if (internal) this._report("wrong-kind", name.span, "A part of a port cannot be internal.");
+    }
+  }
+
+  private _checkEmbed(embed: DeclaredSymbol, { name, type, by, wires }: DeclarationOf<"embed">): void {
+    const contained = embeddedType(type);
+    if (contained.kind !== "named") {
+      this._report("wrong-kind", name.span, "Only a system or an agent can be embedded.");
+      return;
+    }
+    if (by != null) {
+      this._checkType(by, embed.scope);
+      if (type.kind !== "repeated") this._report("wrong-kind", name.span, "Only a repeated embed has ids. Add `repeated`.");
+    }
+    if (this._expect(contained.path, embed.scope, ["system", "agent"]).kind === "unknown") return;
+    const system = this._names.embedded(embed);
     if (system == null) return;
 
-    if (this._contains(system, embed.scope, new Set())) {
+    if (type === contained && this._contains(system, embed.scope, new Set())) {
       this._report("embed-cycle", contained.path.span, `${system.fullName} contains the system that embeds it.`);
     }
 
@@ -417,22 +448,22 @@ class FileChecker {
     for (const { port: portPath, filler } of wires) {
       const first = portPath.segments[0]!;
       const port = portPath.segments.length === 1 ? system.members.get(first.text) : undefined;
-      if (port?.kind !== "port") {
+      if (port == null || !isEntry(port)) {
         this._report("unknown-name", portPath.span, `${system.fullName} has no port with this name.`);
         this._expect(filler, embed.scope, ["adapter", "port", "action"]);
         continue;
       }
       this._fill(port, portPath, filled);
-      this._checkEmbedFiller(port, filler, embed.scope);
+      this._checkEmbedFiller(port, filler, embed.scope, by == null ? [] : [{ type: by, scope: embed.scope }]);
     }
     this._checkFilled(system, filled, name.span);
   }
 
-  private _checkEmbedFiller(port: DeclaredSymbol, path: Path, parent: Scope): void {
+  private _checkEmbedFiller(port: DeclaredSymbol, path: Path, parent: Scope, ids: Id[]): void {
     const filler = this._expect(path, parent, ["adapter", "port", "action"]);
     if (filler.kind === "action") {
       const first = path.segments[0]!.text;
-      if (parent.kind !== "file" && parent.members.has(first)) return this._checkDirect(port, filler, path);
+      if (parent.kind !== "file" && parent.members.has(first)) return this._checkDirect(port, filler, path, ids);
       this._report("wrong-kind", path.span, `${filler.fullName} is not a part of this system. Use a port.`);
       return;
     }
@@ -440,7 +471,7 @@ class FileChecker {
     if (filler.kind !== "port") return;
     if (filler.scope !== parent) {
       this._report("wrong-kind", path.span, `${filler.fullName} is not a port of this system.`);
-    } else if (!this._shapes.agree(this._shapes.port(port), this._shapes.port(filler))) {
+    } else if (!this._shapes.portAgrees(port, filler, ids)) {
       this._report("wrong-shape", path.span, `${filler.fullName} and ${port.fullName} do not have the same shape. Use an adapter.`);
     }
   }
@@ -449,13 +480,13 @@ class FileChecker {
     if (adapter.declaration.kind !== "adapter") return;
     const fulfilled = this._names.resolve(adapter.declaration.port, adapter.scope);
     if (fulfilled.kind !== "found" || fulfilled.symbol.kind === "unknown" || fulfilled.symbol === port) return;
+    if (fulfilled.symbol === this._names.portOf(port)) return;
     this._report("wrong-adapter", path.span, `${adapter.fullName} fulfills ${fulfilled.symbol.fullName}, not ${port.fullName}.`);
   }
 
   /** An action can fill a port that is one call, when the shapes are equal. */
-  private _checkDirect(entry: DeclaredSymbol, action: DeclaredSymbol, path: Path): void {
-    const shape = signatureOf(entry.declaration) == null ? "{}" : this._shapes.call(entry);
-    if (this._shapes.agree(shape, this._shapes.call(action))) return;
+  private _checkDirect(entry: DeclaredSymbol, action: DeclaredSymbol, path: Path, ids: Id[] = []): void {
+    if (this._shapes.callAgrees(entry, action, ids)) return;
     this._report("wrong-shape", path.span, `${action.fullName} and ${entry.fullName} do not have the same shape. Use an adapter.`);
   }
 
@@ -497,6 +528,10 @@ class FileChecker {
   private _expectTopLevelPort(path: Path, scope: Scope): DeclaredSymbol | null {
     const port = this._expect(path, scope, ENTRY_KINDS);
     if (!isEntry(port)) return null;
+    if (port.scope.kind === "file") {
+      this._report("wrong-kind", path.span, `${port.fullName} is a shared port. Fill the ports of the systems that use it.`);
+      return null;
+    }
     if (path.segments.map((segment) => segment.text).join(".") === port.fullName) return port;
     this._report("wrong-kind", path.span, "This port is in an embedded system. The parent system fills it.");
     return null;
@@ -515,14 +550,17 @@ class FileChecker {
     }
   }
 
-  /** Tells if `system` is `target`, or embeds it at any depth. */
+  /**
+   * Tells if `system` is `target`, or embeds it at any depth. A `repeated` or `optional` embed can
+   * be empty, so it ends the chain.
+   */
   private _contains(system: DeclaredSymbol, target: Scope, visited: Set<DeclaredSymbol>): boolean {
     if (system === target) return true;
     if (visited.has(system)) return false;
     visited.add(system);
     return [...system.members.values()]
-      .filter((member) => member.kind === "embed")
-      .map((embed) => this._names.embeddedSystem(embed))
+      .filter(({ declaration }) => declaration.kind === "embed" && declaration.type.kind === "named")
+      .map((embed) => this._names.embedded(embed))
       .some((inner) => inner != null && this._contains(inner, target, visited));
   }
 }
@@ -548,7 +586,7 @@ function outsideUses(names: NameTable, system: DeclaredSymbol, visited = new Set
   if (visited.has(system)) return [];
   visited.add(system);
   const embeds = [...system.members.values()].filter((member) => member.kind === "embed");
-  const inner = embeds.map((embed) => names.embeddedSystem(embed)).filter((s) => s != null);
+  const inner = embeds.map((embed) => names.embedded(embed)).filter((s) => s != null);
   const used = embeds.flatMap(({ declaration }) =>
     declaration.kind === "embed" ? declaration.wires.flatMap((wire) => partsUsedBy(names, wire.filler, system)) : [],
   );

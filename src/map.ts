@@ -58,15 +58,25 @@ export interface Neighbors {
 
 /** The top-level systems, agents and APIs. A system that is embedded is in its parent, not here. */
 export function mapNodes(names: NameTable): MapNode[] {
-  const all = declared(names);
-  const embedded = new Set(
-    all.flatMap((symbol) => [...symbol.members.values()])
-      .filter((member) => member.kind === "embed")
-      .map((embed) => names.embeddedSystem(embed)),
-  );
-  return all
-    .filter((symbol) => ["system", "agent", "api"].includes(symbol.kind) && !embedded.has(symbol))
-    .map((symbol) => ({ id: rootId(symbol), symbol }));
+  const all = declared(names).filter((symbol) => ["system", "agent", "api"].includes(symbol.kind));
+  const partsOf = (symbol: DeclaredSymbol) => embedsOf(symbol).map((embed) => names.embedded(embed)).filter((s) => s != null);
+  const embedded = new Set(all.flatMap(partsOf));
+
+  const seen = new Set<DeclaredSymbol>();
+  const see = (symbol: DeclaredSymbol) => {
+    if (seen.has(symbol)) return;
+    seen.add(symbol);
+    partsOf(symbol).forEach(see);
+  };
+  const nodes = all.filter((symbol) => !embedded.has(symbol));
+  nodes.forEach(see);
+  // Systems that embed each other, or themselves, have no parent outside. The first one is on the map.
+  for (const symbol of all) {
+    if (seen.has(symbol)) continue;
+    nodes.push(symbol);
+    see(symbol);
+  }
+  return all.filter((symbol) => nodes.includes(symbol)).map((symbol) => ({ id: rootId(symbol), symbol }));
 }
 
 export function mapEdges(names: NameTable): MapEdge[] {
@@ -100,7 +110,7 @@ export function symbolAt(names: NameTable, address: Address): DeclaredSymbol | n
   for (const name of embeds) {
     const member = symbol?.members.get(name);
     if (member == null) return null;
-    symbol = member.kind === "embed" ? names.embeddedSystem(member) : isData(member) ? member : null;
+    symbol = member.kind === "embed" ? names.embedded(member) : isData(member) ? member : null;
   }
   return symbol;
 }
@@ -111,7 +121,7 @@ export function hiveCells(names: NameTable, owner: DeclaredSymbol): HiveCell[] {
     kind: symbol.kind,
     side: sideOf(symbol),
     symbol,
-    inner: symbol.kind === "embed" ? names.embeddedSystem(symbol) : null,
+    inner: symbol.kind === "embed" ? names.embedded(symbol) : null,
   });
   const members = membersOf(owner.declaration).map((member) => owner.members.get(member.name.text)!);
   const cells = new Map(members.map((member) => [member.name, cell(member.name, member)]));
@@ -224,7 +234,8 @@ export function fillers(names: NameTable): Filler[] {
       if (entry == null || symbol == null || !isEntry(entry)) continue;
       let item = found.find((f) => f.entry === entry && f.filler === symbol);
       if (item == null) {
-        if (symbol.kind !== "action") continue; // The check reports an adapter for a different port.
+        const isShared = found.some((f) => f.filler === symbol && f.entry === names.portOf(entry));
+        if (symbol.kind !== "action" && !isShared) continue; // The check reports an adapter for a different port.
         item = { entry, filler: symbol, uses: partsUsedBy(names, wire.filler, assembly.scope), assemblies: [] };
         found.push(item);
       }
@@ -274,7 +285,7 @@ function wireTargets(
       return [{ port: portName, symbol: parent.members.get(cell) ?? symbol, cell }];
     }
     return usedBy(names, symbol).map((used) => {
-      const sibling = embedsOf(parent).find((e) => names.embeddedSystem(e) === used);
+      const sibling = embedsOf(parent).find((e) => names.embedded(e) === used);
       return { port: portName, symbol: used, cell: sibling?.name ?? null };
     });
   });
@@ -306,6 +317,7 @@ function rootId(symbol: DeclaredSymbol): string {
 }
 
 function sideOf(symbol: DeclaredSymbol): Side {
+  if (symbol.declaration.internal) return "inside";
   switch (symbol.kind) {
     case "action":
       return "left";

@@ -31,6 +31,17 @@ export function detailsOf(
   sources: ReadonlyMap<string, string>,
   symbol: DeclaredSymbol,
 ): Details {
+  // The author wrote the shape of a shared port in a different place, so both texts are here.
+  const shared = symbol.kind === "port" ? names.portOf(symbol) : null;
+  if (shared != null && shared !== symbol) {
+    const target = detailsOf(names, sources, shared);
+    const own = ownDetails(names, sources, symbol);
+    return { ...own, doc: own.doc || target.doc, text: `${own.text}\n\n${target.text}`, exits: target.exits };
+  }
+  return ownDetails(names, sources, symbol);
+}
+
+function ownDetails(names: NameTable, sources: ReadonlyMap<string, string>, symbol: DeclaredSymbol): Details {
   const { span, doc } = symbol.declaration;
   const source = sources.get(fileOf(symbol)) ?? "";
   const lineStart = source.lastIndexOf("\n", span.start - 1) + 1;

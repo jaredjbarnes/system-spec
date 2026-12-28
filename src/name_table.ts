@@ -8,6 +8,13 @@ export interface DeclaredSymbol {
   declaration: Declaration;
   scope: Scope;
   members: ReadonlyMap<string, DeclaredSymbol>;
+  /** The ids that a caller must add, because the symbol is in one of many embedded systems. */
+  ids: readonly Id[];
+}
+
+export interface Id {
+  type: TypeExpression;
+  scope: Scope;
 }
 
 /** Where a name is written: in a file, or in a declaration in that file. */
@@ -44,6 +51,8 @@ export class NameTable {
   private readonly _files = new Map<string, FileNames>();
   // The exposures and embeds in progress. A definition that leads back to itself has no target.
   private readonly _inProgress = new Set<object>();
+  // One symbol for each part of each embed with an id, so the symbols stay equal.
+  private readonly _withIds = new Map<DeclaredSymbol, Map<Symbol, Symbol>>();
 
   constructor(files: ReadonlyMap<string, SystemFile>, link: Link) {
     for (const [file, content] of files) {
@@ -81,13 +90,24 @@ export class NameTable {
     return { kind: "found", symbol };
   }
 
-  /** The system that an embed contains, or null when its type is not a system. */
-  embeddedSystem(embed: DeclaredSymbol): DeclaredSymbol | null {
+  /** The port that has the shape: the same port, or the shared port that it uses. */
+  portOf(port: DeclaredSymbol): DeclaredSymbol | null {
+    if (port.declaration.kind !== "port" || port.declaration.shape.kind !== "shared") return port;
+    const { shape } = port.declaration;
+    const found = this.resolve(shape.port, port.scope);
+    if (found.kind !== "found" || found.symbol.kind !== "port") return null;
+    // A system declares its own ports, so only a port of a file can be shared.
+    return found.symbol.scope.kind === "file" ? found.symbol : null;
+  }
+
+  /** The system or the agent that an embed contains, or null when its type is something else. */
+  embedded(embed: DeclaredSymbol): DeclaredSymbol | null {
     return this._once(embed, null, () => {
       const type = embeddedType((embed.declaration as DeclarationOf<"embed">).type);
       if (type.kind !== "named") return null;
       const found = this.resolve(type.path, embed.scope);
-      return found.kind === "found" && found.symbol.kind === "system" ? found.symbol : null;
+      if (found.kind !== "found") return null;
+      return found.symbol.kind === "system" || found.symbol.kind === "agent" ? found.symbol : null;
     });
   }
 
@@ -107,17 +127,40 @@ export class NameTable {
     if (owner.kind === "builtin") return { kind: "missing", name, owner: owner.fullName };
 
     if (owner.kind === "embed") {
-      const system = this.embeddedSystem(owner);
-      return system == null ? { kind: "found", symbol: UNKNOWN } : this._member(system, name, from);
+      const system = this.embedded(owner);
+      if (system == null) return { kind: "found", symbol: UNKNOWN };
+      // The parent is outside the embedded system, also when the two have the same type.
+      const found = this._member(system, name, { kind: "file", file: fileOf(from) });
+      return found.kind === "found" ? { kind: "found", symbol: this._addIds(owner, found.symbol) } : found;
+    }
+    if (owner.kind === "port" && owner.declaration.kind === "port" && owner.declaration.shape.kind === "shared") {
+      const port = this.portOf(owner);
+      return port == null ? { kind: "found", symbol: UNKNOWN } : this._member(port, name, from);
     }
 
     const member = owner.members.get(name.text);
-    if (member != null && (member.kind !== "embed" || isInside(from, owner))) {
+    const isPrivate = member != null && (member.kind === "embed" || member.declaration.internal);
+    if (member != null && (!isPrivate || isInside(from, owner))) {
       return { kind: "found", symbol: member };
     }
     const exposed = this._exposed(owner, name.text);
     if (exposed != null) return { kind: "found", symbol: exposed };
     return { kind: member == null ? "missing" : "private", name, owner: owner.fullName };
+  }
+
+  private _addIds(embed: DeclaredSymbol, part: Symbol): Symbol {
+    const { by } = embed.declaration as DeclarationOf<"embed">;
+    const ids = by == null ? embed.ids : [{ type: by, scope: embed.scope }, ...embed.ids];
+    if (ids.length === 0 || !["action", "event", "signal", "embed"].includes(part.kind)) return part;
+    const parts = this._withIds.get(embed) ?? new Map<Symbol, Symbol>();
+    this._withIds.set(embed, parts);
+    let result = parts.get(part);
+    if (result == null) {
+      const declaredPart = part as DeclaredSymbol;
+      result = { ...declaredPart, ids: [...ids, ...declaredPart.ids] };
+      parts.set(part, result);
+    }
+    return result;
   }
 
   private _exposed(owner: DeclaredSymbol, name: string): Symbol | null {
@@ -182,7 +225,7 @@ function declare(declarations: Declaration[], scope: Scope): Map<string, Declare
     if (symbols.has(name)) continue; // The first one wins. The check reports the second one.
     const fullName = scope.kind === "file" ? name : `${scope.fullName}.${name}`;
     const members = new Map<string, DeclaredSymbol>();
-    const symbol: DeclaredSymbol = { kind: declaration.kind, name, fullName, declaration, scope, members };
+    const symbol: DeclaredSymbol = { kind: declaration.kind, name, fullName, declaration, scope, members, ids: [] };
     for (const [key, member] of declare(membersOf(declaration), symbol)) members.set(key, member);
     symbols.set(name, symbol);
   }

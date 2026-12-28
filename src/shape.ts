@@ -1,5 +1,5 @@
 import type { Declaration, Field, Signature, TypeExpression } from "./model";
-import type { DeclaredSymbol, NameTable, Scope } from "./name_table";
+import type { DeclaredSymbol, Id, NameTable, Scope } from "./name_table";
 import { fileOf } from "./name_table";
 
 /**
@@ -43,29 +43,70 @@ export class Shapes {
     }
   }
 
-  /** The shape of one call: an action, or a port, tool or endpoint that is one call. */
-  call(symbol: DeclaredSymbol): string | null {
-    const signature = signatureOf(symbol.declaration);
-    return signature && this._signature(signature, symbol.scope);
+  /**
+   * Tells if an action can fill a call. `ids` are the ids of the embed that has the call. The action
+   * can have an input for each of them, because the parent knows which system calls.
+   */
+  callAgrees(call: DeclaredSymbol, action: DeclaredSymbol, ids: readonly Id[] = []): boolean {
+    const needed = this._names.portOf(call);
+    if (needed == null) return true;
+    const from = signatureOf(needed.declaration);
+    const to = signatureOf(action.declaration);
+    if (from == null || to == null) return false;
+    return this._signaturesAgree(from, needed.scope, action.ids, to, action.scope, ids);
   }
 
-  port(port: DeclaredSymbol): string | null {
-    if (port.declaration.kind !== "port") return null;
-    const { shape } = port.declaration;
-    if (shape.kind === "call") return this._signature(shape.signature, port);
-    const members = [...port.members.values()].map((member) => {
-      const inner = this._member(member);
-      return inner == null ? null : `${member.kind} ${member.name}${inner}`;
+  /** Tells if a port of a parent can fill a port of a system in it. */
+  portAgrees(port: DeclaredSymbol, filler: DeclaredSymbol, ids: readonly Id[] = []): boolean {
+    const [first, second] = [this._names.portOf(port), this._names.portOf(filler)];
+    if (first?.declaration.kind !== "port" || second?.declaration.kind !== "port") return true;
+    const [from, to] = [first.declaration.shape, second.declaration.shape];
+    if (from.kind === "call" && to.kind === "call") {
+      return this._signaturesAgree(from.signature, first.scope, [], to.signature, second.scope, ids);
+    }
+    if (from.kind !== "members" || to.kind !== "members" || first.members.size !== second.members.size) return false;
+    return [...first.members.values()].every((member) => {
+      const other = second.members.get(member.name);
+      return other != null && this._membersAgree(member, other, ids);
     });
-    return join(members.sort(), "; ", (text) => `{${text}}`);
   }
 
-  private _member(member: DeclaredSymbol): string | null {
-    const { declaration, scope } = member;
-    if (declaration.kind === "action") return this._signature(declaration.signature, scope);
-    if (declaration.kind === "event") return this._fields([...declaration.fields].sort(byName), scope);
-    if (declaration.kind === "signal") return this.type(declaration.type, scope);
-    return null;
+  private _membersAgree(member: DeclaredSymbol, other: DeclaredSymbol, ids: readonly Id[]): boolean {
+    const [from, to] = [member.declaration, other.declaration];
+    if (from.kind === "action" && to.kind === "action") {
+      return this._signaturesAgree(from.signature, member.scope, [], to.signature, other.scope, ids);
+    }
+    if (from.kind === "event" && to.kind === "event") {
+      const shape = this._fields([...from.fields].sort(byName), member.scope);
+      return [to.fields, ...this._without(to.fields, other.scope, ids)].some((fields) =>
+        this.agree(shape, this._fields([...fields].sort(byName), other.scope)),
+      );
+    }
+    if (from.kind === "signal" && to.kind === "signal") {
+      return this.agree(this.type(from.type, member.scope), this.type(to.type, other.scope));
+    }
+    return false;
+  }
+
+  private _signaturesAgree(
+    from: Signature, fromScope: Scope, fromIds: readonly Id[],
+    to: Signature, toScope: Scope, toIds: readonly Id[],
+  ): boolean {
+    const needed = this._without(from.inputs, fromScope, fromIds);
+    const given = [to.inputs, ...this._without(to.inputs, toScope, toIds)];
+    return needed.some((inputs) => {
+      const shape = this._signature({ ...from, inputs }, fromScope);
+      return given.some((other) => this.agree(shape, this._signature({ ...to, inputs: other }, toScope)));
+    });
+  }
+
+  /** Each list that stays when one field for each id goes away. */
+  private _without(fields: Field[], scope: Scope, [id, ...others]: readonly Id[]): Field[][] {
+    if (id == null) return [fields];
+    const shape = this.type(id.type, id.scope);
+    return fields
+      .filter((field) => this.agree(shape, this.type(field.type, scope)))
+      .flatMap((field) => this._without(fields.filter((f) => f !== field), scope, others));
   }
 
   private _signature({ inputs, result, failures }: Signature, scope: Scope): string | null {

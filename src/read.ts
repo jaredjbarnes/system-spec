@@ -34,7 +34,7 @@ export function readFile(tree: Node): SystemFile {
 
 // ─── Tree helpers ───────────────────────────────────────────
 
-const SILENT = new Set(["ws", "space", "docs", "trailing-doc", "key", "end", "external"]);
+const SILENT = new Set(["ws", "space", "docs", "trailing-doc", "key", "end", "external", "internal"]);
 
 /** The children that have a meaning, in the order of the grammar. */
 function parts(node: Node): Node[] {
@@ -244,12 +244,12 @@ function readImport(node: Node): Import {
 }
 
 /** In these declarations, the type comes before the name. */
-const TYPE_FIRST = new Set(["const", "signal", "embed"]);
+const TYPE_FIRST = new Set(["const", "signal", "embed", "shared-port"]);
 
 function readDeclaration(line: Node): Declaration {
   const node = content(line);
   const nameNode = part(node, TYPE_FIRST.has(node.name) ? 2 : 1);
-  return { name: name(nameNode), doc: documentation(line), span: span(node), ...readBody(node) };
+  return { name: name(nameNode), doc: documentation(line), span: span(node), internal: child(node, "internal") != null, ...readBody(node) };
 }
 
 function readBody(node: Node): DeclarationBody {
@@ -293,10 +293,13 @@ function readBody(node: Node): DeclarationBody {
       return { kind, type: readType(part(node, 1)), starts: readStarts(node) };
     case "port":
       return { kind, shape: readPortShape(part(node, 2)) };
+    case "shared-port":
+      return { kind: "port", shape: { kind: "shared", port: readPath(part(node, 1)) } };
     case "embed":
       return {
         kind,
         type: readType(part(node, 1)),
+        by: embedId(node),
         wires: lines(child(node, "wire-block"), "wire-lines").map(content).map(readWire),
       };
     case "system":
@@ -330,6 +333,11 @@ function readBody(node: Node): DeclarationBody {
     default:
       throw new Error(`The grammar changed: ${kind} is not a known declaration.`);
   }
+}
+
+function embedId(node: Node): TypeExpression | null {
+  const id = child(node, "embed-id");
+  return id == null ? null : readType(part(id, 1));
 }
 
 function readStarts(node: Node): Condition | null {

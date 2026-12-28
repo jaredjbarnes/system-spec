@@ -119,7 +119,7 @@ describe("embedded systems", () => {
     ["wrong-adapter", `system P { embed C c { In = ^Other; } } system C { port In(); }
       system D { port Out(); } adapter Other fulfills D.Out;`],
     ["duplicate-name", "system P { port Out(); embed C c { In = Out; ^In = Out; } } system C { port In(); }"],
-    ["wrong-kind", "agent A {} system P { embed ^A a; }"],
+    ["wrong-kind", "api A {} system P { embed ^A a; }"],
     ["embed-cycle", "system P { embed ^P p; }"],
   ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
 
@@ -288,5 +288,111 @@ system S { action Make() returns (D) { ensure result is Open; } }`;
     expect(problems.map(({ line, code, severity }) => ({ line, code, severity }))).toEqual([
       { line: 4, code: "unmade-state", severity: "warning" },
     ]);
+  });
+});
+
+describe("shared ports", () => {
+  const FILES = `port Files { action Read(string path) returns (string); event Changed { string path; } }
+    adapter Disk fulfills Files;`;
+
+  it("give one shape and one adapter to many ports", () => {
+    expect(found({
+      "files.system": FILES,
+      "a.system": `import { Files, Disk } from "./files.system";
+        system S { port Files work; port Files history; on work.Changed do Load; action Load(string path); embed C c { In = work; } }
+        system C { port In { action Read(string path) returns (string); event Changed { string path; } } }
+        assembly T { run S; S.work = Disk; S.history = Disk; }`,
+    })).toEqual([]);
+  });
+
+  it("can be one call", () => {
+    expect(found({ "a.system": `port Clock() returns (timestamp); system S { port Clock now; } system T { action Now() returns (timestamp); }
+      assembly A { run S; S.now = T.Now; run T; }` })).toEqual([]);
+  });
+
+  it.each([
+    ["unknown-name", `${FILES} system S { port ^Missing work; }`],
+    ["wrong-kind", `${FILES} data D {} system S { port ^D work; }`],
+    ["wrong-kind", "system A { port Files(); } system S { port ^A.Files work; }"],
+    ["unknown-name", `${FILES} system S { port Files work; on work.^Lost do Go; action Go(); }`],
+    ["unfilled-port", `${FILES} system S { port Files work; } assembly ^T { run S; }`],
+    ["wrong-kind", `${FILES} system S {} assembly T { run S; ^Files = Disk; }`],
+    ["wrong-adapter", `${FILES} port Other(); adapter No fulfills Other; system S { port Files work; } assembly T { run S; S.work = ^No; }`],
+    ["wrong-shape", `${FILES} system S { port Files work; embed C c { In = ^work; } } system C { port In { action Read(int64 path); } }`],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("internal parts", () => {
+  it("are for the system and the systems in it", () => {
+    expect(found({ "a.system": `system P { internal action Save(string text); internal signal bool busy; internal event Done {}
+      on Done do Close; action Close() { ensure busy; } embed C c { Out = Save; } } system C { port Out(string text); }` })).toEqual([]);
+  });
+
+  it.each([
+    ["private-name", "system S { internal action Go(); } api A { endpoint Go(); } assembly T { run A; A.Go = S.^Go; }"],
+    ["private-name", "system P { embed C c; expose c.^Go; } system C { internal action Go(); }"],
+    ["private-name", "system P { embed C c; on c.^Done do Go; action Go(); } system C { internal event Done {} }"],
+    ["private-name", "system P { embed repeated P parts { Out = parts.^Go; } internal action Go(); port Out(); }"],
+    ["wrong-kind", "system S { port In { internal action ^Go(); } }"],
+  ])("report %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("an agent in a system", () => {
+  const AGENT = "agent Model { tool bash(string command) returns (string); }";
+
+  it("gets its tools from the system", () => {
+    expect(found({ "a.system": `${AGENT} system P { embed Shell shell; embed Model model { bash = shell.Exec; } }
+      system Shell { action Exec(string command) returns (string); } assembly T { run P; }` })).toEqual([]);
+  });
+
+  it.each([
+    ["unfilled-port", `${AGENT} system P { embed Model ^model; }`],
+    ["wrong-shape", `${AGENT} system P { action Go(); embed Model model { bash = ^Go; } }`],
+  ])("reports %s in %s", (code, marked) => expectProblem(code, marked));
+});
+
+describe("many embedded systems with an id", () => {
+  const CHAT = `scalar Id; system Chat { action Say(string text); event Said { string text; } port Save(string text); }`;
+
+  it.each([
+    ["the id is one more input of an exposed action", `system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; port Keep(string text); }
+      api A { endpoint Say(Id chat, string text); } assembly T { run A; run P; A.Say = P.Say; P.Keep = K; } adapter K fulfills P.Keep;`],
+    ["the parent can get the id from a port", "system P { embed repeated Chat chats by Id { Save = Keep; } action Keep(Id chat, string text); }"],
+    ["the parent can get the id from a port with members", `system P { embed repeated C all by Id { Log = Log; }
+      port Log { action Add(Id owner, string text); event Full { Id owner; } } }
+      system C { port Log { action Add(string text); event Full {} } }`],
+    ["the id is one more field of an event", `system P { embed repeated Chat chats by Id { Save = Keep; } on chats.Said do Note;
+      action Note(Id chat, string text); action Keep(string text); }`],
+    ["the id goes from an event to an action", `system P { embed repeated Chat chats by Id { Save = Keep; } on chats.Said do chats.Say; action Keep(string text); }`],
+    ["the id comes from a field of an event", `system P { embed repeated Chat chats by Id { Save = Keep; } on Heard do chats.Say;
+      event Heard { Id chat; string text; } action Keep(string text); }`],
+    ["two levels need two ids", `scalar Room; system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; action Keep(string text); }
+      system Q { embed repeated P rooms by Room; expose rooms.Say; }
+      api A { endpoint Say(Room room, Id chat, string text); } assembly T { run A; run Q; A.Say = Q.Say; }`],
+  ])("accepts this: %s", (_, text) => {
+    expect(found({ "a.system": `${CHAT} ${text}` })).toEqual([]);
+  });
+
+  it.each([
+    ["wrong-kind", "system P { embed Chat ^chat by Id { Save = Keep; } action Keep(string text); }"],
+    ["unknown-name", "system P { embed repeated Chat chats by ^Missing { Save = Keep; } action Keep(string text); }"],
+    ["wrong-shape", `system P { embed repeated Chat chats by Id { Save = Keep; } expose chats.Say; action Keep(string text); }
+      api A { endpoint Say(string text); } assembly T { run A; run P; A.Say = ^P.Say; }`],
+    ["wrong-shape", "system P { embed repeated Chat chats by Id { Save = ^Keep; } action Keep(int64 chat, string text); }"],
+    ["wrong-shape", "system P { embed repeated Chat chats { Save = ^Keep; } action Keep(Id chat, string text); }"],
+    ["event-mismatch", `system P { embed repeated Chat chats by Id { Save = Keep; } on Heard do ^chats.Say;
+      event Heard { string text; } action Keep(string text); }`],
+    ["event-mismatch", `system P { embed repeated Chat chats by Id { Save = Keep; } on chats.Said do ^Two;
+      action Two(Id from, Id to); action Keep(string text); }`],
+  ])("reports %s in %s", (code, text) => expectProblem(code, `${CHAT} ${text}`));
+});
+
+describe("a system that contains itself", () => {
+  it.each(["repeated P parts", "optional P next", "repeated P parts by Id"])("is permitted for `embed %s`", (embed) => {
+    expect(found({ "a.system": `scalar Id; system P { embed ${embed}; }` })).toEqual([]);
+  });
+
+  it("is permitted through a different system", () => {
+    expect(found({ "a.system": "system A { embed B b; } system B { embed repeated A parts; }" })).toEqual([]);
   });
 });

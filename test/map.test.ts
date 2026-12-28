@@ -160,3 +160,38 @@ it("links an embedded system that fills the port of a different one", () => {
     { label: "b", address: ["a.system:P", "b"], cells: ["In"] },
   ]);
 });
+
+it("puts an internal part in the hive, and not on its edge", () => {
+  const { names: inner } = open(new Map([["a.system", "system S { internal action Go(); internal signal bool on; action Stop(); }"]]));
+  expect(hiveCells(inner, symbolAt(inner, ["a.system:S"])!).map((c) => `${c.side} ${c.kind} ${c.name}`)).toEqual([
+    "inside action Go", "inside signal on", "left action Stop",
+  ]);
+});
+
+it("keeps systems that contain themselves or each other on the full map", () => {
+  const { names: inner } = open(new Map([["a.system", `system Tree { embed repeated Tree branches; }
+    system A { embed B b; } system B { embed repeated A parts; } system Top { embed Leaf leaf; } system Leaf { embed repeated Leaf more; }`]]));
+  expect(mapNodes(inner).map((node) => node.id)).toEqual(["a.system:Tree", "a.system:A", "a.system:Top"]);
+  expect(symbolAt(inner, ["a.system:Tree", "branches", "branches"])!.name).toBe("Tree");
+});
+
+it("gives the shape and the adapter of a shared port", () => {
+  const sources = new Map([["a.system", `/// Keeps text.
+port Files { action Read(); }
+system S { port Files work; port Files spare; }
+system Disk {}
+adapter OnDisk fulfills Files { uses Disk; }
+adapter Fake fulfills Files;
+assembly T { run S; S.work = OnDisk; S.spare = Fake; }`]]);
+  const { names: inner, problems: none } = open(sources);
+  expect(none).toEqual([]);
+  expect(mapEdges(inner)).toEqual([{ from: "a.system:S", entry: "work", to: "a.system:Disk" }]);
+  expect(detailsOf(inner, sources, symbolAt(inner, ["a.system:S"])!.members.get("work")!)).toEqual({
+    name: "S.work",
+    kind: "port",
+    doc: "Keeps text.",
+    text: "port Files work;\n\nport Files { action Read(); }",
+    exits: [],
+    fillers: [{ name: "OnDisk", uses: ["Disk"], assemblies: ["T"] }],
+  });
+});

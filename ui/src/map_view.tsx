@@ -136,7 +136,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
 }
 
 function hiveOf(names: NameTable, item: Neighbor) {
-  return (item.symbol.kind === "embed" ? names.embeddedSystem(item.symbol) : null) ?? item.symbol;
+  return (item.symbol.kind === "embed" ? names.embedded(item.symbol) : null) ?? item.symbol;
 }
 
 function tagOf(symbol: Neighbor["symbol"]): string {

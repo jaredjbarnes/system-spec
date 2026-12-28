@@ -29,7 +29,9 @@ an editor changes the text.
 | `port` | What a system needs from the outside. The system that needs it defines it. |
 | `adapter` | The class that fulfills a port. |
 | `on … do …` | The action that a system does when an event occurs. |
-| `embed` | A system that this system contains and manages. |
+| `internal` | An action, an event or a signal that only the system and the systems in it can use. |
+| `embed` | A system or an agent that this system contains and manages. |
+| `by` | The type of the id that finds one system in a `repeated` embed. |
 | `expose` | Puts a part of an embedded system on the public side. |
 | `const` | A value with a name. |
 | `agent` | Instructions, and the tools that a model can use. |
@@ -94,6 +96,16 @@ an editor changes the text.
 34. `signal Door door starts OPEN;` gives the first value of a signal. It is a state or an enum value.
 35. When a signal holds an enum, the values of the enum are its states, and the map draws the state
     machine. Use `state` when a state includes more than one field.
+36. A file can declare a port, and many systems can use it: `port Files workspace;`. An adapter that
+    fulfills `Files` fills each of them. Keep a port in its system until two systems need it.
+37. `internal action Record(string text);` is not on the public side. The wires and the reactions of
+    the system can use it.
+38. A system can embed an agent. The system fills the tools of the agent, the same as ports.
+39. `embed repeated Chat chats by ChatId;` gives each chat an id. Each action and event of `chats`
+    then has one more input or field of the type `ChatId`. The name of that input is free.
+40. The same is true for the ports of `chats`. The parent can fill them with a call that has one more
+    input of the type `ChatId`, because it knows which chat calls.
+41. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
 
 ## The draft
 
