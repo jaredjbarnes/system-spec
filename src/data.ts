@@ -53,11 +53,9 @@ export function typeText(type: TypeExpression): string {
   switch (type.kind) {
     case "named":
       return type.path.segments.map((segment) => segment.text).join(".");
-    case "list":
-      // Without the group, `optional Item[]` is an optional list.
-      return type.of.kind === "optional" ? `(${typeText(type.of)})[]` : `${typeText(type.of)}[]`;
+    case "repeated":
     case "optional":
-      return `optional ${typeText(type.of)}`;
+      return `${type.kind} ${typeText(type.of)}`;
     case "lambda":
       return `(${type.inputs.map(typeText).join(", ")}) returns (${type.result == null ? "" : typeText(type.result)})`;
   }
@@ -69,7 +67,7 @@ function fieldsOf({ declaration }: DeclaredSymbol): Field[] {
 
 function linked(names: NameTable, type: TypeExpression, from: DeclaredSymbol): DeclaredSymbol[] {
   switch (type.kind) {
-    case "list":
+    case "repeated":
     case "optional":
       return linked(names, type.of, from);
     case "lambda":

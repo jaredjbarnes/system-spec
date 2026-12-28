@@ -204,7 +204,7 @@ const DOC = `
 /** One data declaration, with an action that uses it. */
 function withRule(rule: string, clause = ""): string {
   return `${DOC} data Doc { key string id; Status status; optional timestamp done_at; int64 size; string text;
-    string[] tags; ${rule} }
+    repeated string tags; ${rule} }
     system S { action Go(string id, int64 n) returns (Doc) fails (No) { ${clause} } }`;
 }
 

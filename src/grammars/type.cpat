@@ -13,18 +13,15 @@ comma = ws? + "," + ws?
 member = path + "." + identifier
 path = member | identifier
 
-# A type is an expression. `[]` is a postfix operator and `optional` is a prefix operator, so they
-# apply to all types and to each other. A new modifier is one more alternative.
-# `list-type` is before `optional-type`, so it binds first: `optional Item[]` is an optional list.
-# A group changes that: `(optional Item)[]` is a list of optional items.
-list-type = type + "[]"
+# A type is an expression. `repeated` and `optional` are prefix operators, so they apply to all
+# types and to each other. A new modifier is one more alternative.
+repeated-type = "repeated" + ws + type
 optional-type = "optional" + ws + type
 param-name = ws + identifier
 lambda-param = type + param-name?
 lambda-params = (lambda-param, comma trim)+
 lambda-type = open-paren + ws? + lambda-params? + ws? + close-paren + ws? + returns
-group-type = open-paren + ws? + type + ws? + close-paren
-type = list-type | optional-type | lambda-type | group-type | path
+type = repeated-type | optional-type | lambda-type | path
 
 returns = "returns" + ws? + open-paren + ws? + type + ws? + close-paren
 param = type + ws + identifier

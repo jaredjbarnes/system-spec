@@ -139,9 +139,9 @@ export class NameTable {
   }
 }
 
-/** The type in an embed, without `[]` and `optional`. */
+/** The type in an embed, without `repeated` and `optional`. */
 export function embeddedType(type: TypeExpression): TypeExpression {
-  return type.kind === "list" || type.kind === "optional" ? embeddedType(type.of) : type;
+  return type.kind === "repeated" || type.kind === "optional" ? embeddedType(type.of) : type;
 }
 
 /** The file that an import names. Files are paths with `/`, relative to one root. */

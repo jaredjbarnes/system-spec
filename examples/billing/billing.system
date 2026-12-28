@@ -8,7 +8,7 @@ system Billing {
   data Invoice {
     key InvoiceId id;
     CustomerId customer;
-    LineItem[] lines;
+    repeated LineItem lines;
     InvoiceStatus status;
     Money total;
     optional timestamp paid_at;
@@ -44,7 +44,7 @@ system Billing {
   lambda InvoiceFilter(Invoice invoice) returns (bool);
 
   /// A named rule. Its result comes only from its inputs.
-  function CalculateTotal(LineItem[] lines) returns (Money);
+  function CalculateTotal(repeated LineItem lines) returns (Money);
 
   /// Has the shape of InvoiceFilter, so you can pass it as one.
   function IsUnpaid(Invoice invoice) returns (bool);
@@ -54,9 +54,9 @@ system Billing {
 
   // Actions
 
-  action FindInvoices(InvoiceFilter filter) returns (Invoice[]);
+  action FindInvoices(InvoiceFilter filter) returns (repeated Invoice);
 
-  action DraftInvoice(CustomerId customer, LineItem[] lines) returns (Invoice) {
+  action DraftInvoice(CustomerId customer, repeated LineItem lines) returns (Invoice) {
     ensure result is Draft;
     ensure result.customer == customer;
   }

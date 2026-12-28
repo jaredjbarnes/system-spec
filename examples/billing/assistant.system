@@ -11,7 +11,7 @@ agent BillingAssistant {
   instructions AssistantInstructions;
 
   /// Finds the unpaid invoices for a customer.
-  tool FindUnpaid(CustomerId customer) returns (Billing.Invoice[]);
+  tool FindUnpaid(CustomerId customer) returns (repeated Billing.Invoice);
 
   /// Charges the customer for an invoice.
   tool PayInvoice(InvoiceId id)

@@ -45,14 +45,14 @@ describe("moves", () => {
 
 it("finds the fields of data and the data around it", () => {
   const { names } = open(new Map([
-    ["a.system", `import { Id } from "./b.system"; system S { data Line { Id of; } data Doc { key Id id; Line[] lines; Kind kind; }
+    ["a.system", `import { Id } from "./b.system"; system S { data Line { Id of; } data Doc { key Id id; repeated Line lines; Kind kind; }
       enum Kind { A, B } }`],
     ["b.system", "data Id { string text; }"],
   ]));
   const diagram = (address: string[]) => dataDiagram(names, symbolAt(names, address)!);
   expect(diagram(["a.system:S", "Doc"]).rows).toEqual([
     { name: "id", type: "Id", key: true, links: [{ name: "Id", kind: "data", address: ["b.system:Id"] }] },
-    { name: "lines", type: "Line[]", key: false, links: [{ name: "Line", kind: "data", address: ["a.system:S", "Line"] }] },
+    { name: "lines", type: "repeated Line", key: false, links: [{ name: "Line", kind: "data", address: ["a.system:S", "Line"] }] },
     { name: "kind", type: "Kind", key: false, links: [{ name: "Kind", kind: "enum", address: ["a.system:S", "Kind"] }] },
   ]);
   expect(diagram(["b.system:Id"]).usedBy.map((link) => link.address)).toEqual([["a.system:S", "Line"], ["a.system:S", "Doc"]]);

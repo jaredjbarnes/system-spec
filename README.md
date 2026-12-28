@@ -79,7 +79,9 @@ an editor changes the text.
 27. An assembly lists its starting points with `run`. The systems that they use run too.
 28. A wire needs no adapter when the shapes are equal: `BillingApi.PayInvoice = Billing.PayInvoice;`.
 29. An endpoint does not say its address, such as `POST /invoices`.
-30. A list is `LineItem[] lines`. There is no `repeated` word.
+30. Modifiers are words, not symbols: `repeated LineItem lines`, `optional timestamp paid_at`. They
+    read from left to right, the same as the other parts. We tried `LineItem[]` and went back,
+    because this is a definition language and not a programming language.
 
 ## The draft
 
@@ -127,9 +129,7 @@ The grammar is in [`src/grammars`](src/grammars). It uses the expression pattern
 clarity-pattern-parser for these parts:
 
 - **Paths.** `member` is a postfix operator, so `Billing.Payments.Charge` nests to the left.
-- **Types.** `[]` is a postfix operator and `optional` is a prefix operator, so they apply to all
-  types. `[]` binds first: `optional Item[]` is an optional list, and `(optional Item)[]` is a list
-  of optional items.
+- **Types.** `repeated` and `optional` are prefix operators, so they apply to all types.
 - **Values and conditions.** They are two expressions. Prefix operators bind to one atom before all
   infix operators, so one expression would read `not a == b` as `(not a) == b`.
 

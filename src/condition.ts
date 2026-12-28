@@ -211,7 +211,7 @@ export class Conditions {
     const type = required(typed.type);
     if (first === "empty") {
       const text = this._comparable(typed);
-      const canBeEmpty = type.kind === "list" || text === "string" || text === "bytes";
+      const canBeEmpty = type.kind === "repeated" || text === "string" || text === "bytes";
       return canBeEmpty ? { group: "content", all: CONTENT, data: null } : null;
     }
     const symbol = this._dataOf(typed);

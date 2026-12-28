@@ -225,7 +225,7 @@ class FileChecker {
       case "named":
         this._expect(type.path, scope, TYPE_KINDS);
         return;
-      case "list":
+      case "repeated":
       case "optional":
         return this._checkType(type.of, scope);
       case "lambda":
