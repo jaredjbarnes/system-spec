@@ -3,8 +3,8 @@ import {
   type Address,
   addressOf,
   type HiveCell,
+  type HiveLink,
   hiveCells,
-  hiveLinks,
   isData,
   type MapEdge,
   mapEdges,
@@ -68,8 +68,8 @@ export function FullMapView({ names, presenter }: ViewProps) {
   );
 }
 
-export function SystemView(props: ViewProps & { address: Address; selected: string | null }) {
-  const { names, presenter, address, selected } = props;
+export function SystemView(props: ViewProps & { address: Address; selected: string | null; links: HiveLink[] }) {
+  const { names, presenter, address, selected, links } = props;
   const owner = symbolAt(names, address)!;
   const { cells, neighbors } = untangleNeighbors(hiveCells(names, owner), neighborsOf(names, address));
   const radius = outlineRadius(ringsFor(cells), FOCUS_CELL_RADIUS);
@@ -126,8 +126,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
           onCell,
         }}
       />
-      {/* An action can use many things. The lines of all the actions together would hide the map. */}
-      {hiveLinks(names, owner).filter(({ from, to, kind }) => kind !== "use" || from === selected || to === selected).map(({ from, to, kind }) => (
+      {links.map(({ from, to, kind }) => (
         <InnerLine key={`${kind} ${from} ${to}`} kind={kind} from={cellAt.get(from)!} to={cellAt.get(to)!} />
       ))}
       {neighbors.left.map((item) => neighbor("left", item))}
@@ -181,7 +180,7 @@ function Door(props: {
   );
 }
 
-function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: "wire" | "reaction" | "use" }) {
+function InnerLine({ from, to, kind }: { from: Point; to: Point; kind: HiveLink["kind"] }) {
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const step = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
   const trim = FOCUS_CELL_RADIUS * 0.72;

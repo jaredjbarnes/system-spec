@@ -197,6 +197,8 @@ The server accepts connections only from your computer. It reads the
   move it from one state to the next. A dashed red arrow is a failure.
 - The map can change the order of the connected ports, so fewer lines cross.
 - An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
+- The map does not draw the lines from embedded systems to the ports, or from actions to the things
+  that they use. Select a cell to see its lines, or select **Show all arrows**.
 
 ## The grammar
 

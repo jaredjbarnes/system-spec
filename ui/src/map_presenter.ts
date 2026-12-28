@@ -1,8 +1,9 @@
 import { type IBroadcast, type ISubscription, Signal } from "@j13b/state";
 import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
-import { type Address, addressOf, hiveCells, levelsOf, renamedAddress, symbolAt } from "../../src/map";
+import { type Address, addressOf, hiveCells, hiveLinks, levelsOf, renamedAddress, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
+import { type Arrows, arrowsOf } from "./arrows";
 import { Camera } from "./camera";
 import type { FilesState, SpecFiles } from "./spec_files";
 
@@ -25,6 +26,8 @@ export type Screen =
       problems: Problem[];
       address: Address;
       selected: string | null;
+      arrows: Arrows;
+      showsAllArrows: boolean;
       details: Details | null;
     };
 
@@ -53,6 +56,7 @@ export class MapPresenter {
   private _workspace: Workspace | null = null;
   private _address: Address;
   private _selected: string | null = null;
+  private _showsAllArrows = false;
   /** The cells at the last drawing. They find a selected cell again after a person renames it. */
   private _cellNames: string[] = [];
   /** The current place, and the address of the declaration in it. They find it again after a new name. */
@@ -98,6 +102,12 @@ export class MapPresenter {
     this._selected = cell;
     this._show();
     this._sendFocus();
+  }
+
+  /** Applies to each place, so a person sets it one time. */
+  toggleAllArrows(): void {
+    this._showsAllArrows = !this._showsAllArrows;
+    this._show();
   }
 
   dispose(): void {
@@ -155,6 +165,8 @@ export class MapPresenter {
       problems,
       address,
       selected: cell?.name ?? null,
+      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), cells, cell?.name ?? null, this._showsAllArrows),
+      showsAllArrows: this._showsAllArrows,
       details: this._shown && detailsOf(names, this._sources, this._shown),
     });
   }

@@ -2,7 +2,7 @@ import { useSignalValue } from "@j13b/react-state";
 import { BodyText, Button, Caption, HBody, HStack, Page, Theme, Title, VBody, VStack } from "@j13b/ui";
 import { midnightStyleSheet } from "@j13b/ui/themes/midnight";
 import type { Details } from "../../src/details";
-import { type Address, isData, symbolAt } from "../../src/map";
+import { type Address, type HiveLink, isData, symbolAt } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
 import { AddMenu } from "./add_menu";
 import { DataView } from "./data_view";
@@ -31,10 +31,15 @@ export function App({ files, map, editor }: AppProps) {
             {isReady && screen.names.files().length === 0 && (
               <BodyText className="map-message">This folder has no .system files. Select Add to make the first one.</BodyText>
             )}
-            {isReady && <Place key={screen.address.join("/")} names={screen.names} presenter={map} address={screen.address} selected={screen.selected} />}
+            {isReady && <Place key={screen.address.join("/")} names={screen.names} presenter={map} address={screen.address} selected={screen.selected} links={screen.arrows.links} />}
             <HStack className="breadcrumb" width="auto" gap="4px" vAlign="center">
               <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
               <AddMenu editor={editor} />
+              {isReady && screen.arrows.hasMore && (
+                <Button size="sm" hierarchy="secondary" aria-pressed={screen.showsAllArrows} onClick={() => map.toggleAllArrows()}>
+                  {screen.showsAllArrows ? "Show fewer arrows" : "Show all arrows"}
+                </Button>
+              )}
             </HStack>
             <Legend />
           </VBody>
@@ -50,7 +55,7 @@ export function App({ files, map, editor }: AppProps) {
 }
 
 /** The drawing of one place: the full map, a system, or data. */
-function Place(props: { names: NameTable; presenter: MapPresenter; address: Address; selected: string | null }) {
+function Place(props: { names: NameTable; presenter: MapPresenter; address: Address; selected: string | null; links: HiveLink[] }) {
   const symbol = symbolAt(props.names, props.address);
   if (symbol == null) return <FullMapView names={props.names} presenter={props.presenter} />;
   if (isData(symbol)) return <DataView {...props} data={symbol} />;
