@@ -49,9 +49,9 @@ export interface Neighbor {
 
 export interface Neighbors {
   /** The things that use this system. */
-  users: Neighbor[];
+  left: Neighbor[];
   /** The things that this system uses. */
-  uses: Neighbor[];
+  right: Neighbor[];
 }
 
 // ─── The full map ───────────────────────────────────────────
@@ -144,44 +144,44 @@ export function hiveLinks(names: NameTable, owner: DeclaredSymbol): HiveLink[] {
 
 export function neighborsOf(names: NameTable, address: Address): Neighbors {
   const symbol = symbolAt(names, address);
-  if (symbol == null) return { users: [], uses: [] };
+  if (symbol == null) return { left: [], right: [] };
   return address.length === 1 ? rootNeighbors(names, symbol) : embedNeighbors(names, address);
 }
 
 function rootNeighbors(names: NameTable, symbol: DeclaredSymbol): Neighbors {
   const visible = new Set(mapNodes(names).map((node) => node.symbol));
-  const users = new NeighborList();
-  const uses = new NeighborList();
+  const left = new NeighborList();
+  const right = new NeighborList();
   for (const { entry, owner, used } of connections(names)) {
-    if (owner === symbol && visible.has(used)) uses.add(root(used), entry.name);
-    if (used === symbol && visible.has(owner)) users.add(root(owner));
+    if (owner === symbol && visible.has(used)) right.add(root(used), entry.name);
+    if (used === symbol && visible.has(owner)) left.add(root(owner));
   }
-  return { users: users.items, uses: uses.items };
+  return { left: left.items, right: right.items };
 }
 
 function embedNeighbors(names: NameTable, address: Address): Neighbors {
   const parentAddress = address.slice(0, -1);
   const parent = symbolAt(names, parentAddress)!;
   const embed = parent.members.get(address.at(-1)!)!;
-  const users = new NeighborList();
-  const uses = new NeighborList();
+  const left = new NeighborList();
+  const right = new NeighborList();
 
-  users.add({ id: "parent", label: parent.name, symbol: parent, address: parentAddress });
+  left.add({ id: "parent", label: parent.name, symbol: parent, address: parentAddress });
   for (const sibling of embedsOf(parent)) {
     if (sibling !== embed && wireTargets(names, sibling).some((target) => target.cell === embed.name)) {
-      users.add({ id: sibling.name, label: sibling.name, symbol: sibling, address: [...parentAddress, sibling.name] });
+      left.add({ id: sibling.name, label: sibling.name, symbol: sibling, address: [...parentAddress, sibling.name] });
     }
   }
   for (const { port, symbol, cell } of wireTargets(names, embed)) {
     if (symbol.kind === "port") {
-      uses.add({ id: symbol.fullName, label: symbol.fullName, symbol, address: parentAddress }, port);
+      right.add({ id: symbol.fullName, label: symbol.fullName, symbol, address: parentAddress }, port);
     } else if (cell != null) {
-      uses.add({ id: cell, label: cell, symbol, address: [...parentAddress, cell] }, port);
+      right.add({ id: cell, label: cell, symbol, address: [...parentAddress, cell] }, port);
     } else {
-      uses.add(root(symbol), port);
+      right.add(root(symbol), port);
     }
   }
-  return { users: users.items, uses: uses.items };
+  return { left: left.items, right: right.items };
 }
 
 // ─── Connections ────────────────────────────────────────────
@@ -308,11 +308,11 @@ function rootId(symbol: DeclaredSymbol): string {
 function sideOf(symbol: DeclaredSymbol): Side {
   switch (symbol.kind) {
     case "action":
-      return "right";
+      return "left";
     case "port":
     case "tool":
     case "endpoint":
-      return "left";
+      return "right";
     case "event":
       return "top";
     case "signal":

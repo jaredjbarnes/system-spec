@@ -153,7 +153,7 @@ interface Slot {
   before: { id: string; order: number }[];
 }
 
-/** Puts each node to the left of the nodes that use it, because ports are on the left. */
+/** Puts each node to the right of the nodes that use it. */
 export function placeMap(nodes: readonly MapNode[], edges: readonly MapEdge[]): PlacedMap {
   const columnOf = new Map(nodes.map((node) => [node.id, depth(node.id, edges, new Set())]));
   const columns: Slot[][] = Array.from({ length: Math.max(0, ...columnOf.values()) + 1 }, () => []);
@@ -184,7 +184,7 @@ export function placeMap(nodes: readonly MapNode[], edges: readonly MapEdge[]): 
     const height = (slot: Slot) => (slot.node == null ? PASS_HEIGHT : NODE_HEIGHT);
     let y = -sorted.reduce((sum, slot) => sum + height(slot), 0) / 2;
     for (const slot of sorted) {
-      at.set(slot.id, { x: -column * COLUMN_WIDTH, y: y + height(slot) / 2 });
+      at.set(slot.id, { x: column * COLUMN_WIDTH, y: y + height(slot) / 2 });
       y += height(slot);
     }
   });
@@ -207,15 +207,14 @@ function depth(id: string, edges: readonly MapEdge[], visited: ReadonlySet<strin
 export const FOCUS_CELL_RADIUS = 46;
 export const NEIGHBOR_RADIUS = 58;
 
-/** The users go on the right, near the actions. The used systems go on the left, near the ports. */
-export function placeNeighbors({ users, uses }: Neighbors, radius: number): Map<string, Point> {
+export function placeNeighbors({ left, right }: Neighbors, radius: number): Map<string, Point> {
   const x = radius + FOCUS_CELL_RADIUS + NEIGHBOR_RADIUS + 90;
-  const column = (group: keyof Neighbors, items: Neighbors["users"]) =>
+  const column = (side: "left" | "right", items: Neighbors["left"]) =>
     items.map(({ id }, i): [string, Point] => [
-      `${group}:${id}`,
-      { x: group === "users" ? x : -x, y: (i - (items.length - 1) / 2) * NEIGHBOR_RADIUS * 3.5 },
+      `${side}:${id}`,
+      { x: side === "left" ? -x : x, y: (i - (items.length - 1) / 2) * NEIGHBOR_RADIUS * 3.5 },
     ]);
-  return new Map([...column("users", users), ...column("uses", uses)]);
+  return new Map([...column("left", left), ...column("right", right)]);
 }
 
 // ─── Text ───────────────────────────────────────────────────
