@@ -1,0 +1,65 @@
+import { CustomerId, InvoiceId, Money } from "./shared.system";
+
+/// Turns a cart into an invoice. It manages the carts and the checkout.
+system Orders {
+
+  // Embedded systems (proposed syntax). Only Orders can use them.
+
+  embed repeated Cart carts;
+
+  embed Checkout checkout {
+    CartContents = CheckoutCart;   // An adapter that uses Cart.
+    Invoicing = Invoicing;         // Passes on the port of Orders.
+  }
+
+  // Coordination
+
+  on checkout.Completed do CloseCart;
+
+  // The public side
+
+  action AddItem(CustomerId customer, Item item);
+  action CloseCart(CustomerId customer);
+  expose checkout.Submit;
+  expose checkout.Completed;
+
+  // What Orders needs
+
+  port Invoicing {
+    action Issue(CustomerId customer, repeated Item items) returns (InvoiceId);
+  }
+}
+
+data Item {
+  string name;
+  Money price;
+}
+
+/// Holds the items for one customer.
+system Cart {
+  action Add(Item item);
+  action Clear();
+  signal repeated Item items;
+}
+
+/// Makes the invoice for a cart.
+system Checkout {
+  action Submit(CustomerId customer) returns (SubmitOutcome);
+  event Completed { CustomerId customer; InvoiceId invoice; }
+
+  port CartContents(CustomerId customer) returns (repeated Item);
+
+  port Invoicing {
+    action Issue(CustomerId customer, repeated Item items) returns (InvoiceId);
+  }
+
+  oneof SubmitOutcome {
+    InvoiceId submitted;
+    EmptyCart empty_cart;
+  }
+
+  data EmptyCart { CustomerId customer; }
+}
+
+/// Lets Checkout read a cart. Checkout does not know about Cart.
+adapter CheckoutCart fulfills Checkout.CartContents { uses Cart; }

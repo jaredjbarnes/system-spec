@@ -1,0 +1,28 @@
+# Names, paths and types.
+
+# White space and plain comments. A `///` comment is documentation, so it is not white space.
+ws = /(?:\s+|\/\/(?!\/)[^\n]*)+/
+
+identifier = /[A-Za-z_][A-Za-z0-9_]*/
+open-paren = "("
+close-paren = ")"
+comma = ws? + "," + ws?
+
+# A path is an expression. `member` is a postfix operator, so `Billing.Payments.Charge` nests to
+# the left: ((Billing.Payments).Charge). This is the order in which a reader finds each name.
+member = path + "." + identifier
+path = member | identifier
+
+# A type is an expression. `repeated` and `optional` are prefix operators, so they apply to all
+# types and to each other. A new modifier is one more alternative.
+repeated-type = "repeated" + ws + type
+optional-type = "optional" + ws + type
+lambda-param = type + (ws + identifier)?
+lambda-params = (lambda-param, comma trim)+
+lambda-type = open-paren + ws? + lambda-params? + ws? + close-paren + ws? + returns
+type = repeated-type | optional-type | lambda-type | path
+
+returns = "returns" + ws? + open-paren + ws? + type + ws? + close-paren
+param = type + ws + identifier
+params = (param, comma trim)+
+signature = open-paren + ws? + params? + ws? + close-paren + (ws? + returns)?

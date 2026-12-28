@@ -1,4 +1,5 @@
 import { Billing } from "./billing.system";
+import { Orders } from "./orders.system";
 
 /// A system that we do not own.
 external system Stripe {
@@ -15,14 +16,24 @@ adapter FakePayments fulfills Billing.Payments;
 adapter PostgresInvoiceStore fulfills Billing.InvoiceStore;
 adapter InMemoryInvoiceStore fulfills Billing.InvoiceStore;
 
+adapter SystemClock fulfills Billing.Now;
+adapter FixedClock fulfills Billing.Now;
+
+/// Orders and Billing do not know about each other. This adapter joins them.
+adapter BillingInvoicing fulfills Orders.Invoicing { uses Billing; }
+
 // An assembly shows how the parts connect.
 
 assembly Production {
   Billing.Payments = StripePayments;
   Billing.InvoiceStore = PostgresInvoiceStore;
+  Billing.Now = SystemClock;
+  Orders.Invoicing = BillingInvoicing;
 }
 
 assembly Test {
   Billing.Payments = FakePayments;
   Billing.InvoiceStore = InMemoryInvoiceStore;
+  Billing.Now = FixedClock;
+  Orders.Invoicing = BillingInvoicing;
 }

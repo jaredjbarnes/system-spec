@@ -1,0 +1,21 @@
+{
+  "name": "system-spec",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A definition language for technical systems.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "clarity-pattern-parser": "^11.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

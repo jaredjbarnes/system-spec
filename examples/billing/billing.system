@@ -31,10 +31,31 @@ system Billing {
   data Declined { string reason; }
   data NotFound { InvoiceId id; }
 
+  // Functions
+
+  /// The shape of a function. Use it as a type.
+  lambda InvoiceFilter(Invoice invoice) returns (bool);
+
+  /// A named rule. Its result comes only from its inputs.
+  function CalculateTotal(repeated LineItem lines) returns (Money);
+
+  /// Has the shape of InvoiceFilter, so you can pass it as one.
+  function IsUnpaid(Invoice invoice) returns (bool);
+
+  /// Takes lambdas and returns a lambda.
+  function Both(InvoiceFilter first, InvoiceFilter second) returns (InvoiceFilter);
+
   // Actions
+
+  action FindInvoices(InvoiceFilter filter) returns (repeated Invoice);
 
   action IssueInvoice(CustomerId customer, repeated LineItem lines) returns (Invoice);
   action PayInvoice(InvoiceId id) returns (PayOutcome);
+  action ReopenInvoice(string receipt);
+
+  // Reactions
+
+  on Payments.ChargeDisputed do ReopenInvoice;
 
   // Broadcasts
 
@@ -51,7 +72,12 @@ system Billing {
 
   port Payments {
     action Charge(CustomerId customer, Money amount) returns (ChargeOutcome);
+
+    event ChargeDisputed { string receipt; }
+    signal bool available;
   }
+
+  port Now() returns (timestamp);
 
   port InvoiceStore {
     action Find(InvoiceId id) returns (optional Invoice);

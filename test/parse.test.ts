@@ -1,0 +1,132 @@
+import { readdirSync, readFileSync } from "node:fs";
+import type { Node } from "clarity-pattern-parser";
+import { describe, expect, it } from "vitest";
+import { parse } from "../src/parse";
+
+function tree(text: string): Node {
+  const outcome = parse(text);
+  if (outcome.kind === "syntax-failure") {
+    throw new Error(`Syntax failure at ${outcome.line}:${outcome.column}`);
+  }
+  return outcome.tree;
+}
+
+/** Shows how a path or a type nests. */
+function nesting(node: Node): string {
+  const parts = node.children.filter((child) => child.name !== "ws");
+  switch (node.name) {
+    case "identifier":
+      return node.value;
+    case "member":
+      return `(${nesting(parts[0]!)}.${nesting(parts[2]!)})`;
+    case "repeated-type":
+    case "optional-type":
+      return `[${parts[0]!.value} ${nesting(parts[1]!)}]`;
+    case "lambda-type": {
+      const params = node.find((n) => n.name === "lambda-params");
+      const inputs = params?.children.filter((n) => n.name === "lambda-param") ?? [];
+      const returns = node.children.find((n) => n.name === "returns")!;
+      const result = returns.children.filter((n) => n.name !== "ws")[2]!;
+      return `{${inputs.map((n) => nesting(n.children[0]!)).join(", ")} => ${nesting(result)}}`;
+    }
+    default:
+      throw new Error(`Not a type: ${node.name}`);
+  }
+}
+
+function typeOf(source: string): string {
+  const field = tree(`data D { ${source} x; }`).find((n) => n.name === "field-line")!;
+  return nesting(field.children[0]!);
+}
+
+/** The declarations of one kind. The keyword in a declaration has the same name, but no children. */
+function declarations(text: string, kind: string): Node[] {
+  return tree(text).findAll((n) => n.name === kind && n.hasChildren);
+}
+
+function names(text: string, kind: string): string[] {
+  return declarations(text, kind).map(
+    (n) => n.children.find((child) => child.name === "identifier")!.value,
+  );
+}
+
+describe("examples", () => {
+  for (const file of readdirSync("examples/billing")) {
+    it(`parses ${file}`, () => {
+      const text = readFileSync(`examples/billing/${file}`, "utf8");
+      expect(tree(text).value).toBe(text);
+    });
+  }
+});
+
+describe("types", () => {
+  it.each([
+    ["Money", "Money"],
+    ["Billing.Data.Invoice", "((Billing.Data).Invoice)"],
+    ["repeated Billing.Invoice", "[repeated (Billing.Invoice)]"],
+    ["optional repeated Money", "[optional [repeated Money]]"],
+    ["(Invoice) returns (bool)", "{Invoice => bool}"],
+    ["() returns (timestamp)", "{ => timestamp}"],
+    [
+      "repeated (Billing.Invoice, optional Money limit) returns (repeated Money)",
+      "[repeated {(Billing.Invoice), [optional Money] => [repeated Money]}]",
+    ],
+    ["(A) returns ((B) returns (C))", "{A => {B => C}}"],
+    ["repeatedly", "repeatedly"],
+  ])("nests %s", (source, expected) => {
+    expect(typeOf(source)).toBe(expected);
+  });
+});
+
+describe("declarations", () => {
+  it("lets a port be one call or a set of members", () => {
+    const text = `system A {
+      port Now() returns (timestamp);
+      port Payments { action Charge(Money m); event Disputed { string id; } signal bool ready; }
+    }`;
+    expect(names(text, "port")).toEqual(["Now", "Payments"]);
+  });
+
+  it("exposes a part of an embedded system, or all of it", () => {
+    const text = "system A { embed B b; expose b.Submit; expose b; }";
+    const paths = declarations(text, "expose").map((n) => n.children[2]!.value);
+    expect(paths).toEqual(["b.Submit", "b"]);
+  });
+
+  it("keeps documentation and skips plain comments", () => {
+    const text = `// plain
+/// First line.
+/// Second line.
+data A {
+  B b; /// After the field.
+  // plain
+}`;
+    const docs = tree(text)
+      .findAll((n) => n.name === "doc")
+      .map((n) => n.value);
+    expect(docs).toEqual(["/// First line.", "/// Second line.", "/// After the field."]);
+  });
+});
+
+describe("syntax failures", () => {
+  // The `^` shows where the failure must be. The test removes it before the parse.
+  it.each([
+    ["a misspelled keyword", "system A {\n  ^actoin X();\n}"],
+    ["a misspelled returns", "system A {\n  action Pay(Id id) ^return (X);\n}"],
+    ["a missing semicolon", "system A {\n  signal Money total\n^}"],
+    ["a field with no name", "data A { Id^; }"],
+    ["a missing equals sign", "assembly T { A.B ^C; }"],
+    ["a misspelled fulfills", "adapter A ^fulfils B;"],
+    ["a reaction with no do", "system A {\n  on b.C ^Reopen;\n}"],
+    ["a system with no end", "system A {^"],
+  ])("points to %s", (_, marked) => {
+    const index = marked.indexOf("^");
+    const before = marked.slice(0, index).split("\n");
+    expect(parse(marked.replace("^", ""))).toEqual({
+      kind: "syntax-failure",
+      index,
+      line: before.length,
+      column: before.at(-1)!.length + 1,
+    });
+  });
+});
