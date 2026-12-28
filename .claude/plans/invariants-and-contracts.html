@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Invariants and contracts</title>
-<meta name="claude:search" content="A language design for system-spec, a definition language for technical systems. It explains states and invariants for data, and refuse and ensure contracts for actions, with syntax samples, state machine diagrams, decisions and open questions.">
+<meta name="claude:search" content="A language design for system-spec, a definition language for technical systems. It explains states and invariants for data, refuse, ensure, during and uses contracts for actions, and signals with first values, with syntax samples, state machine diagrams and decisions.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -161,10 +161,11 @@ table.combos .no { border: 1px dashed var(--rule); color: var(--muted); }
   <div class="label">Contents</div>
   <ol>
     <li><a href="#overview">Overview</a></li>
-    <li><a href="#rules">The two contracts</a>
+    <li><a href="#rules">The contracts</a>
       <ol>
         <li><a href="#c1">C1 Data contract</a></li>
         <li><a href="#c2">C2 Action contract</a></li>
+        <li><a href="#c3">C3 Signals</a></li>
       </ol>
     </li>
     <li><a href="#whole">Whole system</a>
@@ -190,14 +191,14 @@ table.combos .no { border: 1px dashed var(--rule); color: var(--muted); }
   <div class="head">
     <div class="eyebrow">Language design</div>
     <h1>Invariants and contracts</h1>
-    <p>Data must say which values can exist together. An action must say which input gives which failure. This page explains five words for these rules: <code>state</code>, <code>invariant</code>, <code>fails</code>, <code>refuse</code> and <code>ensure</code>. Together they give a state machine that no person has to draw.</p>
+    <p>Data must say which values can exist together. An action must say which input gives which failure. This page explains the words for these rules. <code>state</code> and <code>invariant</code> are for data. <code>fails</code>, <code>refuse</code>, <code>ensure</code>, <code>when</code>, <code>during</code> and <code>uses</code> are for actions. <code>starts</code> is for signals. Together they give a state machine that no person has to draw.</p>
   </div>
   <div class="cells">
     <div class="cell"><span class="k">Status</span><span class="v">Approved and built</span></div>
     <div class="cell"><span class="k">Repository</span><span class="v">system-spec</span></div>
     <div class="cell"><span class="k">Module</span><span class="v">src/grammars, src/check.ts</span></div>
     <div class="cell"><span class="k">Detail level</span><span class="v">Syntax and meaning</span></div>
-    <div class="cell"><span class="k">Revision</span><span class="v">3 · 2026-12-28</span></div>
+    <div class="cell"><span class="k">Revision</span><span class="v">4 · 2026-12-28</span></div>
   </div>
   <div class="cell" style="border-right:0;border-bottom:0;padding:10px 12px">
     <div class="legend"><span>Marks:</span><span class="mark new">new</span><span class="mark changed">changed</span><span>No mark means no change.</span></div>
@@ -237,13 +238,13 @@ stateDiagram-v2
 <div class="divider" role="presentation"></div>
 
 <section id="rules">
-  <div class="eyebrow">The two contracts</div>
-  <h2>One contract for data, one for actions</h2>
-  <p class="lede">The data contract says what can exist. The action contract says what a call does with it. Both use the same conditions.</p>
+  <div class="eyebrow">The contracts</div>
+  <h2>One contract for data, one for actions, and the state of a system</h2>
+  <p class="lede">The data contract says what can exist. The action contract says what a call does with it. Signals hold the state of the system itself. All of them use the same conditions. The marks show what is new in revision 4.</p>
 
   <article class="service" id="c1">
     <header>
-      <span class="code">C1 · data · <span class="mark new">new</span></span>
+      <span class="code">C1 · data</span>
       <h3>state and invariant</h3>
       <p>A <code>state</code> names one set of values that go together. An <code>invariant</code> is true in all states.</p>
     </header>
@@ -301,9 +302,9 @@ flowchart LR
 
   <article class="service" id="c2">
     <header>
-      <span class="code">C2 · action · <span class="mark new">new</span></span>
-      <h3>fails, refuse and ensure</h3>
-      <p><code>fails</code> lists the failures. <code>refuse</code> says which input gives which failure. <code>ensure</code> says what is true after the call.</p>
+      <span class="code">C2 · action · <span class="mark changed">changed</span></span>
+      <h3>fails, refuse, ensure and uses</h3>
+      <p><code>fails</code> lists the failures. <code>refuse</code> says which input gives which failure. <code>ensure</code> says what is true after the call. <code>uses</code> lists what the action can call.</p>
     </header>
     <div class="part">
       <div class="partlabel"><span class="n">1</span><h4>Syntax</h4></div>
@@ -317,12 +318,15 @@ flowchart LR
 
   <b>ensure</b> Invoice[id] is Paid;                    <i>// after success</i>
   <b>ensure</b> Invoice[id] is Issued after Declined;   <i>// after this failure</i>
+
+  <b>uses</b> Payments.Charge;                      <i>// new: what it can call</i>
+  <b>uses</b> InvoiceStore.Save;
 }
 
 <i>// A failure is usual data, with fields.</i>
 data NotFound { InvoiceId id; }
 data Declined { string reason; }</code></pre>
-      <p><code>fails</code> lists each failure that a caller must handle. The names after <code>refuse</code> and <code>after</code> come from that list. <code>Invoice[id]</code> is the stored invoice with that key. The <code>key</code> mark already tells us which field that is.</p>
+      <p><code>fails</code> lists each failure that a caller must handle. The names after <code>refuse</code> and <code>after</code> come from that list. <code>Invoice[id]</code> is the stored invoice with that key. The <code>key</code> mark already tells us which field that is. Data can have more than one key. You then give all of them: <code>Line[invoice, number]</code>.</p>
     </div>
     <div class="part">
       <div class="partlabel"><span class="n">2</span><h4>Meaning</h4></div>
@@ -334,6 +338,9 @@ data Declined { string reason; }</code></pre>
         <li>In an <code>ensure</code> after success, <code>result</code> is the value that the action returns. Thus <code>ensure result is Draft;</code> says that the action makes a draft.</li>
         <li>An <code>ensure</code> with no <code>after</code> applies after success.</li>
         <li>A failure with no <code>refuse</code> line depends on something outside the input. Here, <code>Declined</code> comes from the <code>Payments</code> port.</li>
+        <li><span class="mark new">new</span> An <code>ensure</code> can have a <code>when</code>. The promise is then for some calls only. The <code>when</code> reads the values before the call.</li>
+        <li><span class="mark new">new</span> If no <code>ensure</code> applies, the action does not change that data.</li>
+        <li><span class="mark new">new</span> <code>uses</code> is a list with no order. The contract does not show the steps of an action.</li>
         <li>The code can return a failure or throw it. The definition does not choose.</li>
         <li>A problem that is not in <code>fails</code> is a defect or a broken system, such as a lost database connection.</li>
         <li>An action with no block keeps its form: <code>action FindInvoices(…) returns (…);</code>.</li>
@@ -361,13 +368,91 @@ flowchart TD
     </div>
     <div class="part">
       <div class="partlabel"><span class="n">4</span><h4>Contracts on ports</h4></div>
-      <p>An action in a port can have the same block. Then the port says what each adapter must obey. The real adapter and the test adapter get the same rules.</p>
+      <p>An action in a port can have the same block. Then the port says what each adapter must obey. Only an action of a system can have <code>uses</code>. The real adapter and the test adapter get the same rules.</p>
       <pre class="code"><code>port InvoiceStore {
   action Find(InvoiceId id) returns (optional Invoice);
   action Save(Invoice invoice) {
     <b>ensure</b> Invoice[invoice.id] == invoice;
   }
 }</code></pre>
+    </div>
+  </article>
+
+  <article class="service" id="c3">
+    <header>
+      <span class="code">C3 · signal · <span class="mark new">new</span></span>
+      <h3>starts, when and during</h3>
+      <p>A signal holds the state of the system itself. <code>starts</code> gives its first value. <code>when</code> limits a promise. <code>during</code> says what is true while an action works.</p>
+    </header>
+    <div class="part">
+      <div class="partlabel"><span class="n">1</span><h4>Syntax</h4></div>
+      <pre class="code"><code>system PrintRoom {
+  enum Cover { OPEN, SHUT, LOCKED }
+  enum Work { IDLE, BUSY, JAMMED }
+
+  signal Cover cover <b>starts</b> OPEN;
+  signal Work work <b>starts</b> IDLE;
+  internal signal int32 printed <b>starts</b> 0;
+
+  action Print(JobId job, int32 pages) fails (PrinterBusy, PaperJam) {
+    refuse PrinterBusy when work is not IDLE;
+
+    <b>during</b> work is BUSY;
+    ensure work is JAMMED after PaperJam;
+
+    uses Paper.Feed;
+    uses Log;
+  }
+
+  action Shut()  { ensure cover is SHUT <b>when</b> cover is OPEN; }
+  action Lock()  { ensure cover is LOCKED <b>when</b> cover is SHUT; }
+  action Open()  { ensure cover is OPEN; }
+  action Clear() { ensure work is IDLE; }
+
+  port Paper { action Feed(int32 pages) fails (PaperJam); }
+  port Log(string text);
+}</code></pre>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">2</span><h4>Meaning</h4></div>
+      <ul class="constraints">
+        <li>The contract of an action can read the signals of its own system. An invariant cannot, and the contract of a port with one call cannot.</li>
+        <li>A first value is a state, an enum value, a number, a text, <code>true</code>, <code>false</code>, <code>missing</code> or <code>empty</code>.</li>
+        <li>When a signal holds an enum, the values of the enum are its states. Use <code>state</code> when a state includes more than one field.</li>
+        <li><code>during</code> gives two arrows: one into the state, and one out of it.</li>
+        <li>If no <code>ensure</code> gives the next state, the signal goes back to its value before the call.</li>
+        <li>An action with no applicable <code>ensure</code> is not a failure. <code>Lock()</code> does nothing while the cover is open.</li>
+      </ul>
+    </div>
+    <div class="part">
+      <div class="partlabel"><span class="n">3</span><h4>Behavior</h4></div>
+      <figure>
+        <figcaption>The state machine of <code>cover</code>. The <code>when</code> gives the start of each arrow. <code>Open</code> has no <code>when</code>, so it starts from each value.</figcaption>
+        <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+    direction LR
+    [*] --> OPEN : cover starts
+    OPEN --> SHUT : Shut
+    SHUT --> LOCKED : Lock
+    SHUT --> OPEN : Open
+    LOCKED --> OPEN : Open
+    OPEN --> OPEN : Open
+        </pre></div>
+      </figure>
+      <figure>
+        <figcaption>The state machine of <code>work</code>. The <code>during</code> line gives the arrow into BUSY, and the usual arrow back to IDLE.</figcaption>
+        <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+    direction LR
+    [*] --> IDLE : work starts
+    IDLE --> BUSY : Print starts
+    BUSY --> IDLE : Print ends
+    BUSY --> JAMMED : Print, PaperJam
+    JAMMED --> IDLE : Clear
+    BUSY --> IDLE : Clear
+    IDLE --> IDLE : Clear
+        </pre></div>
+      </figure>
     </div>
   </article>
 </section>
@@ -412,9 +497,13 @@ flowchart LR
       <tr><td>Each value of <code>InvoiceStatus</code> has a state</td><td>yes</td><td></td></tr>
       <tr><td>Two states do not overlap</td><td>only for enums, <code>present</code> and <code>missing</code></td><td>other conditions</td></tr>
       <tr><td>An action makes each state</td><td>yes, as a warning</td><td></td></tr>
+      <tr><td>A <code>uses</code> name is a port or an action that the system can call</td><td>yes</td><td></td></tr>
+      <tr><td>The action calls only the things in its <code>uses</code> lines</td><td></td><td>yes</td></tr>
+      <tr><td>A first value has the type of its signal</td><td>yes</td><td></td></tr>
       <tr><td>The condition gives the failure</td><td></td><td>yes</td></tr>
       <tr><td>A refusal changes no data and sends no event</td><td></td><td>yes</td></tr>
       <tr><td>The <code>ensure</code> lines are true after the call</td><td></td><td>yes</td></tr>
+      <tr><td>The <code>during</code> lines are true while the action works</td><td></td><td>yes</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -464,15 +553,32 @@ flowchart LR
         <dt>Rejected</dt><dd>A <code>oneof</code> with success and failure together. A reader cannot see which cases are failures. Use <code>oneof</code> for different types of success.</dd>
         <dt>Rejected</dt><dd>The word <code>throws</code>. It tells each reader to use an exception, and that is a choice of the code.</dd>
       </dl>
+      <dl class="decision">
+        <dt>Decision 8 <span class="mark new">new</span></dt><dd><b><code>ensure … when …</code> is a promise for some calls only.</b> With no applicable <code>ensure</code>, the action changes nothing.</dd>
+        <dt>Reason</dt><dd>Many actions do nothing in some states, and that is not a failure.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 9 <span class="mark new">new</span></dt><dd><b><code>during</code> says what is true while an action works.</b></dd>
+        <dt>Reason</dt><dd>Long work has a state that a caller can see. <code>ensure</code> shows only the end.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 10 <span class="mark new">new</span></dt><dd><b>The contract of an action can read the signals of its own system.</b> A signal gives its first value with <code>starts</code>.</dd>
+        <dt>Reason</dt><dd>A system has state that is not stored data, such as a printer that is busy.</dd>
+      </dl>
+      <dl class="decision">
+        <dt>Decision 11 <span class="mark new">new</span></dt><dd><b><code>uses</code> lists what an action can call, with no order.</b></dd>
+        <dt>Reason</dt><dd>The map can show which ports an action needs.</dd>
+        <dt>Rejected</dt><dd>The steps of the action. The definition would then become a programming language.</dd>
+      </dl>
     </div>
 
     <div id="expression" class="details-grid" style="gap:12px">
       <h3>The condition grammar</h3>
       <p>The grammar has two expression patterns. A <code>value</code> is a thing. A <code>condition</code> is a test of things.</p>
-      <pre class="code"><code>subscript = "[" + ws? + value + ws? + "]"
+      <pre class="code"><code>subscript = "[" + ws? + arguments + ws? + "]"
 member = value + "." + identifier            <i># postfix</i>
 lookup = value + subscript                   <i># postfix</i>
-<b>value</b> = member | lookup | call | number | string | identifier
+<b>value</b> = member | lookup | call | number | string | boolean | identifier
 
 kind-test  = value + gap + "is" + gap + negation? + kinds
 comparison = value + ws? + comparison-operator + ws? + value
@@ -490,13 +596,14 @@ implies-condition = condition + gap + "implies" + gap + condition    <i># infix<
         <li><b><code>right</code> is a mark on an alternative.</b> In the sequence itself, it causes an error.</li>
       </ul>
       <p>Atoms are an ordered choice, and the first match wins. Thus <code>kind-test</code> and <code>comparison</code> come before <code>value</code>.</p>
-      <p>The trial grammar parsed all 12 clauses on this page. It also gave the correct tree for 12 test conditions and refused 5 incorrect lines. The results are the same in clarity-pattern-parser 11.8.1 and v12. The grammar is now in <code>src/grammars/condition.cpat</code>.</p>
+      <p>The trial grammar parsed the 12 clauses that were then on this page. It also gave the correct tree for 12 test conditions and refused 5 incorrect lines. The results are the same in clarity-pattern-parser 11.8.1 and v12. That trial was for revision 3. The grammar is now in <code>src/grammars/condition.cpat</code>.</p>
       <div class="tablewrap"><table class="ports">
         <thead><tr><th>You write</th><th>Meaning</th></tr></thead>
         <tbody>
           <tr><td><code>paid_at is present</code>, <code>is missing</code></td><td>An optional value or stored data is there, or is not.</td></tr>
           <tr><td><code>lines is empty</code></td><td>A repeated field has no items.</td></tr>
           <tr><td><code>status is DRAFT | ISSUED</code></td><td>The value is one of these enum values.</td></tr>
+          <tr><td><code>Line[invoice, number]</code></td><td>The stored data with these two keys.</td></tr>
           <tr><td><code>Invoice[id] is Paid</code></td><td>The data is in this state. Missing data is in no state.</td></tr>
           <tr><td><code>is not</code></td><td>The opposite of each line above.</td></tr>
           <tr><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>Compare two values.</td></tr>
@@ -518,6 +625,7 @@ implies-condition = condition + gap + "implies" + gap + condition    <i># infix<
         <li>Calculate the state machine in a pure function.</li>
         <li>Show the state machine when a person clicks the data on the map.</li>
         <li>Show the refusal flow when a person clicks an action.</li>
+        <li>Add <code>when</code>, <code>during</code>, <code>starts</code> and <code>uses</code>, and draw the state machine of an enum in a signal.</li>
       </ol>
     </div>
 

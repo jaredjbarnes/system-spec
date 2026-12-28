@@ -171,6 +171,9 @@ back to the details. Drag the edge of the panel to change its width.
   The editor selects its name, so you can write the name and then the details.
 - The editor follows the map. Click a cell, and the editor goes to its text.
 - The map changes while you write. Cmd+S or Ctrl+S saves the file.
+- When you write a new name for the system on the screen, the map stays on that system.
+- When you close the editor, your changes stay. The panel shows how many files are not saved, and a
+  button saves them.
 - While the text has a syntax error, the map shows the last correct text of that file.
 - Click a problem to go to its position.
 - If a file changes in the folder while you have changes to it, the editor asks which text to keep.
