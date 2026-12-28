@@ -1,7 +1,7 @@
 import { addressOf, type Address, declared, find, isData } from "./map";
 import type { Field, TypeExpression } from "./model";
 import type { DeclaredSymbol, NameTable } from "./name_table";
-import { type Move, movesOf, statesOf } from "./states";
+import { type Move, movesOf, stateNames } from "./states";
 
 export interface DataLink {
   name: string;
@@ -23,6 +23,7 @@ export interface DataDiagram {
   rows: DataRow[];
   /** The data that has a field of this type. */
   usedBy: DataLink[];
+  /** The states of data. An enum has them only when a signal moves through its values. */
   states: string[];
   moves: Move[];
 }
@@ -39,13 +40,14 @@ export function dataDiagram(names: NameTable, data: DeclaredSymbol): DataDiagram
           key: keys.includes(field.name.text),
           links: linked(names, field.type, data).map(linkOf),
         }));
+  const moves = movesOf(names, data);
   return {
     rows,
     usedBy: allData(names)
       .filter((other) => other !== data && fieldsOf(other).some((f) => linked(names, f.type, other).includes(data)))
       .map(linkOf),
-    states: statesOf(data).map((state) => state.name.text),
-    moves: statesOf(data).length === 0 ? [] : movesOf(names, data),
+    states: declaration.kind === "enum" && moves.length === 0 ? [] : stateNames(data),
+    moves,
   };
 }
 

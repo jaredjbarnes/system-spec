@@ -106,7 +106,8 @@ export type DeclarationBody =
   | { kind: "const"; type: TypeExpression; value: Literal }
   | { kind: "lambda" | "function"; signature: Signature }
   | { kind: "action" | "tool" | "endpoint"; signature: Signature; contract: Contract }
-  | { kind: "signal"; type: TypeExpression }
+  /** `starts` tests the first value, for example `floor is Free`. It is null when the author gives no first value. */
+  | { kind: "signal"; type: TypeExpression; starts: Condition | null }
   | { kind: "port"; shape: PortShape }
   | { kind: "embed"; type: TypeExpression; wires: Wire[] }
   | {

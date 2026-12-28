@@ -81,3 +81,38 @@ it("finds the fields of data and the data around it", () => {
   expect(diagram(["b.system:Id"]).usedBy.map((link) => link.address)).toEqual([["a.system:S", "Line"], ["a.system:S", "Doc"]]);
   expect(diagram(["a.system:S", "Kind"]).rows.map((row) => row.name)).toEqual(["A", "B"]);
 });
+
+describe("the values of an enum", () => {
+  const diagram = (system: string) => {
+    const { names, problems } = open(new Map([["a.system", `enum Door { OPEN, CLOSED, LOCKED } system S { ${system} }`]]));
+    const { states, moves: found } = dataDiagram(names, symbolAt(names, ["a.system:Door"])!);
+    return {
+      states,
+      moves: found.map(({ from, to, action }) => `${from ?? "new"} > ${to} ${action.name}`),
+      problems: problems.map(({ code, message }) => `${code}: ${message}`),
+    };
+  };
+
+  it("are the states of a signal, from its first value", () => {
+    expect(diagram(`signal Door door starts OPEN;
+      action Close() { ensure door is CLOSED when door is OPEN; }
+      action Lock() { ensure door is LOCKED when door is CLOSED; }`)).toEqual({
+      states: ["OPEN", "CLOSED", "LOCKED"],
+      moves: ["new > OPEN door", "OPEN > CLOSED Close", "CLOSED > LOCKED Lock"],
+      problems: [],
+    });
+  });
+
+  it("have a warning when a signal has a first value but never gets to them", () => {
+    expect(diagram("signal Door door starts OPEN; action Close() { ensure door is CLOSED; }").problems).toEqual([
+      "unmade-state: No action makes Door LOCKED.",
+    ]);
+  });
+
+  it.each([
+    ["the result of an action", "action Look() returns (Door) { ensure result is OPEN; }"],
+    ["a field", "data House { key string id; Door door; } action Go(string id) { ensure House[id].door is OPEN; }"],
+  ])("are not states when they are only %s", (_, system) => {
+    expect(diagram(system)).toEqual({ states: [], moves: [], problems: [] });
+  });
+});

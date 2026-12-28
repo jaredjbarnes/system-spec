@@ -91,6 +91,9 @@ an editor changes the text.
     that state and the move out of it. If no `ensure` gives the next state, the data goes back.
 33. The contract of an action can read the signals of its own system: `refuse PrinterBusy when
     printer is Busy;`. An invariant cannot, and the contract of a port with one call cannot.
+34. `signal Door door starts OPEN;` gives the first value of a signal. It is a state or an enum value.
+35. When a signal holds an enum, the values of the enum are its states, and the map draws the state
+    machine. Use `state` when a state includes more than one field.
 
 ## The draft
 

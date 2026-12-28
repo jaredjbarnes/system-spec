@@ -290,7 +290,7 @@ function readBody(node: Node): DeclarationBody {
     case "endpoint":
       return { kind, signature: readSignature(part(node, 2)), contract: readContract(node) };
     case "signal":
-      return { kind, type: readType(part(node, 1)) };
+      return { kind, type: readType(part(node, 1)), starts: readStarts(node) };
     case "port":
       return { kind, shape: readPortShape(part(node, 2)) };
     case "embed":
@@ -330,6 +330,14 @@ function readBody(node: Node): DeclarationBody {
     default:
       throw new Error(`The grammar changed: ${kind} is not a known declaration.`);
   }
+}
+
+function readStarts(node: Node): Condition | null {
+  const starts = child(node, "starts");
+  if (starts == null) return null;
+  const signal = name(part(node, 2));
+  const first = name(part(starts, 1));
+  return { kind: "is", value: { kind: "name", name: signal, span: signal.span }, negated: false, kinds: [first], span: first.span };
 }
 
 function readPortShape(node: Node): PortShape {

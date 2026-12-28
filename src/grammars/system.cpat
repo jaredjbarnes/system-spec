@@ -69,7 +69,8 @@ action = "action" + ws ~/ identifier + ws? + signature + call-end
 
 # Broadcasts
 event = "event" + ws ~/ identifier + ws? + field-block
-signal = "signal" + ws ~/ type + ws + identifier + end
+starts = ws + "starts" + ws + identifier
+signal = "signal" + ws ~/ type + ws + identifier + starts? + end
 
 # Ports. A port is a set of members, or one call.
 port-member = action | event | signal

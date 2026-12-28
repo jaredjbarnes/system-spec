@@ -1,5 +1,5 @@
 import { type Link, relativeLink } from "./link";
-import { Conditions, termsOfCall, termsOfData } from "./condition";
+import { Conditions, termsOfCall, termsOfData, termsOfSignal } from "./condition";
 import type { Contract, DeclarationOf, Field, Name, Path, Signature, Span, SystemFile, TypeExpression } from "./model";
 import {
   type DeclaredSymbol,
@@ -13,7 +13,7 @@ import {
 import { parse } from "./parse";
 import { readFile } from "./read";
 import { Shapes, signatureOf } from "./shape";
-import { movesOf, overlaps, valuesWithoutState } from "./states";
+import { firstValues, movesOf, overlaps, valuesWithoutState } from "./states";
 
 export type ProblemCode =
   | "syntax"
@@ -150,7 +150,8 @@ class FileChecker {
       case "event":
         return this._checkFields(declaration.fields, scope);
       case "enum":
-        return this._unique(declaration.values);
+        this._unique(declaration.values);
+        return this._checkMade(symbol, declaration.values);
       case "const":
         return this._checkConst(declaration, scope);
       case "lambda":
@@ -161,7 +162,9 @@ class FileChecker {
       case "endpoint":
         return this._checkCall(symbol, declaration);
       case "signal":
-        return this._checkType(declaration.type, scope);
+        this._checkType(declaration.type, scope);
+        if (declaration.starts != null) this._conditions.check(declaration.starts, termsOfSignal(symbol));
+        return;
       case "port":
         if (declaration.shape.kind === "call") {
           this._checkCall(symbol, declaration.shape);
@@ -263,7 +266,17 @@ class FileChecker {
     if (states.length > 0) this._checkStates(data, declaration);
   }
 
-  private _checkStates(data: DeclaredSymbol, { name, keys, states }: DeclarationOf<"data">): void {
+  /** Warns about a state that the data can never have. */
+  private _checkMade(data: DeclaredSymbol, states: Name[]): void {
+    const isStored = data.declaration.kind === "data" && data.declaration.keys.length > 0;
+    if (!isStored && firstValues(this._names, data).length === 0) return; // Nothing shows where this data starts.
+    const made = new Set(movesOf(this._names, data).map((move) => move.to));
+    for (const { text, span } of states) {
+      if (!made.has(text)) this._report("unmade-state", span, `No action makes ${data.name} ${text}.`);
+    }
+  }
+
+  private _checkStates(data: DeclaredSymbol, { name, states }: DeclarationOf<"data">): void {
     const silent = new Conditions(this._names, this._shapes); // Each mistake is already reported.
     for (const { first, second } of overlaps(silent, data)) {
       this._report("state-overlap", second.name.span, `A value can be in ${first.name.text} and in ${second.name.text}.`);
@@ -271,13 +284,7 @@ class FileChecker {
     for (const { subject, kind } of valuesWithoutState(silent, data)) {
       this._report("state-gap", name.span, `No state of ${data.fullName} permits ${subject} to be ${kind}.`);
     }
-    if (keys.length === 0) return; // Data with no key is not stored, so no action moves it.
-    const made = new Set(movesOf(this._names, data).map((move) => move.to));
-    for (const state of states) {
-      if (!made.has(state.name.text)) {
-        this._report("unmade-state", state.name.span, `No action makes ${data.name} ${state.name.text}.`);
-      }
-    }
+    this._checkMade(data, states.map((state) => state.name));
   }
 
   private _checkPure({ kind, name, signature }: DeclarationOf<"lambda" | "function">, scope: Scope): void {

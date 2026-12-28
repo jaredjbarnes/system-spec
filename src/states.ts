@@ -1,4 +1,4 @@
-import { Conditions, conjuncts, type KindTest, RESULT, rootOf, type Terms, termsOfCall, termsOfData } from "./condition";
+import { Conditions, conjuncts, type KindTest, RESULT, rootOf, type Terms, termsOfCall, termsOfData, termsOfSignal } from "./condition";
 import type { Condition, Promise, State } from "./model";
 import type { DeclaredSymbol, NameTable } from "./name_table";
 import { Shapes } from "./shape";
@@ -7,6 +7,7 @@ import { Shapes } from "./shape";
 export interface Move {
   from: string | null;
   to: string;
+  /** The action, or the signal when this is the first value of a signal. */
   action: DeclaredSymbol;
   /** The failure that the action gives, or null after success. */
   failure: string | null;
@@ -20,7 +21,21 @@ export interface Move {
  */
 export function movesOf(names: NameTable, data: DeclaredSymbol): Move[] {
   const conditions = new Conditions(names, new Shapes(names));
-  return actions(names).flatMap((action) => movesOfAction(conditions, action, data));
+  return [
+    ...firstValues(names, data),
+    ...partsOf(names, "action").flatMap((action) => movesOfAction(conditions, action, data)),
+  ];
+}
+
+/** The moves that `starts` gives to the signals that hold this data. */
+export function firstValues(names: NameTable, data: DeclaredSymbol): Move[] {
+  const conditions = new Conditions(names, new Shapes(names));
+  return partsOf(names, "signal").flatMap((signal) => {
+    if (signal.declaration.kind !== "signal" || signal.declaration.starts == null) return [];
+    const test = conditions.kindTest(signal.declaration.starts, termsOfSignal(signal));
+    if (test?.data !== data) return [];
+    return [...test.allowed].map((to): Move => ({ from: null, to, action: signal, failure: null, part: "all" }));
+  });
 }
 
 /** One clause that puts data in a state. */
@@ -95,7 +110,7 @@ function startsOf(
   subject: string,
   data: DeclaredSymbol,
 ): (string | null)[] {
-  const states = statesOf(data).map((state) => state.name.text);
+  const states = stateNames(data);
   const type = terms.signals.has(subject) ? terms.names.get(subject)!.type : null;
   const canBeMissing = type == null || type.kind === "optional";
   return [...(canBeMissing ? [null] : []), ...states].filter(
@@ -145,7 +160,9 @@ function and(left: boolean | null, right: boolean | null): boolean | null {
   return left == null || right == null ? null : true;
 }
 
-function isWholeData({ value }: KindTest, { signals }: Terms): boolean {
+function isWholeData({ value, data }: KindTest, { signals }: Terms): boolean {
+  // The value of an enum has no name of its own, so only a signal can move from one value to the next.
+  if (data?.kind === "enum") return value.kind === "name" && signals.has(value.name.text);
   if (value.kind === "name") return value.name.text === RESULT || signals.has(value.name.text);
   return value.kind === "lookup";
 }
@@ -154,13 +171,19 @@ function isResult({ value }: KindTest): boolean {
   return rootOf(value.kind === "lookup" ? value.key : value) === RESULT;
 }
 
-/** The actions of systems. An action in a port belongs to its adapters, so it is not here. */
-function actions(names: NameTable): DeclaredSymbol[] {
+/** The actions or the signals of systems. Those in a port belong to its adapters, so they are not here. */
+function partsOf(names: NameTable, kind: "action" | "signal"): DeclaredSymbol[] {
   return names
     .files()
     .flatMap((file) => names.topLevel(file))
     .filter((symbol) => symbol.kind === "system")
-    .flatMap((system) => [...system.members.values()].filter((member) => member.kind === "action"));
+    .flatMap((system) => [...system.members.values()].filter((member) => member.kind === kind));
+}
+
+/** The names of the states of data, or the values of an enum. */
+export function stateNames(data: DeclaredSymbol): string[] {
+  const { declaration } = data;
+  return (declaration.kind === "enum" ? declaration.values : statesOf(data).map((state) => state.name)).map((name) => name.text);
 }
 
 export function statesOf(data: DeclaredSymbol): State[] {

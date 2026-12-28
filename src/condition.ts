@@ -25,7 +25,7 @@ export interface KindTest {
   all: readonly string[];
   allowed: ReadonlySet<string>;
   negated: boolean;
-  /** The data that the states belong to, or null when the kinds are not states. */
+  /** The data or the enum that has the kinds, or null for `present` and `empty`. */
   data: DeclaredSymbol | null;
 }
 
@@ -45,6 +45,12 @@ export function termsOfData(data: DeclaredSymbol): Terms {
     signals: new Set(),
     scope: data.scope,
   };
+}
+
+/** The only name is the signal. It is for the condition in `starts`. */
+export function termsOfSignal({ name, scope, declaration }: DeclaredSymbol): Terms {
+  const { type } = declaration as DeclarationOf<"signal">;
+  return { names: new Map([[name, { type, scope }]]), signals: new Set([name]), scope };
 }
 
 /**
@@ -235,7 +241,7 @@ export class Conditions {
     }
     const symbol = this._dataOf(typed);
     if (symbol?.declaration.kind === "enum") {
-      return { group: "kind", all: symbol.declaration.values.map((v) => v.text), data: null };
+      return { group: "kind", all: symbol.declaration.values.map((v) => v.text), data: symbol };
     }
     if (symbol?.declaration.kind === "data" && symbol.declaration.states.length > 0) {
       return { group: "kind", all: symbol.declaration.states.map((s) => s.name.text), data: symbol };

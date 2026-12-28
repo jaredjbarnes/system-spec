@@ -251,6 +251,18 @@ describe("signals in conditions", () => {
   });
 });
 
+describe("the first value of a signal", () => {
+  it.each([
+    "signal D d starts ^Missing;", "signal bool on starts ^Full;", "signal D d starts ^missing;",
+  ])("reports %s", (signal) => {
+    expectProblem("wrong-condition", `data D { bool a; state Full { a; } } system S { ${signal} }`);
+  });
+
+  it.each(["signal D d starts Full;", "signal optional D d starts missing;", "signal repeated D list starts empty;"])("accepts %s", (signal) => {
+    expect(found({ "a.system": `data D { bool a; state Full { a; } } system S { ${signal} }` })).toEqual([]);
+  });
+});
+
 describe("states", () => {
   const data = (states: string) => `enum Status { OPEN, DONE } data D { Status status; optional string note; int64 n; ${states} }`;
 
