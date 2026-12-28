@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The order of the layers of @j13b/ui. Without it, a build can put the reset after the layout. -->
+    <style>
+      @layer j13b-reset, j13b-system, j13b-theme;
+    </style>
     <title>system-spec</title>
   </head>
   <body>

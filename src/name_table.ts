@@ -29,7 +29,7 @@ export interface Missing {
   owner: string | null;
 }
 
-const BUILTINS = new Set([
+export const BUILTINS = new Set([
   "string", "bytes", "bool", "int32", "int64", "uint32", "uint64", "float", "double", "timestamp", "duration",
 ]);
 

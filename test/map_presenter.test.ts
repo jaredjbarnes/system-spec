@@ -1,137 +1,106 @@
 import { expect, it } from "vitest";
 import type { Address } from "../src/map";
-import { MapPresenter, type PlacePort, type Screen, type SourcePort } from "../ui/src/map_presenter";
+import { EditorPresenter } from "../ui/src/editor_presenter";
+import { MapPresenter, type Screen } from "../ui/src/map_presenter";
+import { SpecFiles } from "../ui/src/spec_files";
+import { InMemoryPlace, InMemorySource } from "./fakes";
 
-const TEXT = "system A { embed B b; action Go(); } system B { action Stop(); }";
+const FILE = "a.system";
+const TEXT = "system A { embed B b; action Go(); data D { string x; } } system B { action Stop(); }";
 const A = "a.system:A";
 
-/** Each read waits until the test answers it. */
-class ManualSource implements SourcePort {
-  readonly reads: { answer(text: string): void; fail(message: string): void }[] = [];
-  changed: () => void = () => {};
-
-  read(): Promise<ReadonlyMap<string, string>> {
-    return new Promise((resolve, reject) => {
-      this.reads.push({
-        answer: (text) => resolve(new Map([["a.system", text]])),
-        fail: (message) => reject(new Error(message)),
-      });
-    });
-  }
-
-  onChange(callback: () => void): () => void {
-    this.changed = callback;
-    return () => {
-      this.changed = () => {};
-    };
-  }
-}
-
-class InMemoryPlace implements PlacePort {
-  history: Address[];
-  private _moved: () => void = () => {};
-
-  constructor(start: Address = []) {
-    this.history = [start];
-  }
-
-  read(): Address {
-    return this.history.at(-1)!;
-  }
-
-  go(address: Address): void {
-    this.history.push(address);
-  }
-
-  back(): void {
-    this.history.pop();
-    this._moved();
-  }
-
-  onMove(callback: () => void): () => void {
-    this._moved = callback;
-    return () => {
-      this._moved = () => {};
-    };
-  }
-}
-
-async function opened(start: Address = []) {
-  const source = new ManualSource();
+async function opened(start: Address = [], sources: Record<string, string> = { [FILE]: TEXT }) {
+  const files = new SpecFiles(new InMemorySource(sources));
   const place = new InMemoryPlace(start);
-  const presenter = new MapPresenter(source, place);
-  const loaded = presenter.load();
-  source.reads[0]!.answer(TEXT);
-  await loaded;
-  return { source, place, presenter };
+  const map = new MapPresenter(files, place);
+  const editor = new EditorPresenter(files, map);
+  await files.load();
+  return { files, place, map, editor };
 }
 
-function ready(presenter: MapPresenter): Extract<Screen, { kind: "ready" }> {
-  const screen = presenter.screenBroadcast.get();
+function ready(map: MapPresenter): Extract<Screen, { kind: "ready" }> {
+  const screen = map.screenBroadcast.get();
   if (screen.kind !== "ready") throw new Error(`The screen is ${screen.kind}.`);
   return screen;
 }
 
 it("opens the address from the link", async () => {
-  const { presenter } = await opened([A, "b"]);
-  expect(ready(presenter).address).toEqual([A, "b"]);
-  expect(ready(presenter).details?.name).toBe("B");
+  const { map } = await opened([A, "b"]);
+  expect(ready(map).address).toEqual([A, "b"]);
+  expect(ready(map).details?.name).toBe("B");
 });
 
 it("goes into a system and back", async () => {
-  const { presenter, place } = await opened();
-  presenter.open([A]);
-  presenter.open([A, "b"]);
-  expect(ready(presenter).address).toEqual([A, "b"]);
+  const { map, place } = await opened();
+  map.open([A]);
+  map.open([A, "b"]);
+  expect(ready(map).address).toEqual([A, "b"]);
   place.back();
-  expect(ready(presenter).address).toEqual([A]);
+  expect(ready(map).address).toEqual([A]);
+});
+
+it("opens data as a place", async () => {
+  const { map } = await opened();
+  map.open([A, "D"]);
+  expect(ready(map).details?.name).toBe("A.D");
 });
 
 it("shows the details of the selected cell, and clears the selection on a move", async () => {
-  const { presenter } = await opened([A]);
-  presenter.select("Go");
-  expect(ready(presenter).selected).toBe("Go");
-  expect(ready(presenter).details?.name).toBe("A.Go");
-  presenter.open([A, "b"]);
-  expect(ready(presenter).selected).toBeNull();
+  const { map } = await opened([A]);
+  map.select("Go");
+  expect(ready(map).selected).toBe("Go");
+  expect(ready(map).details?.name).toBe("A.Go");
+  map.open([A, "b"]);
+  expect(ready(map).selected).toBeNull();
+});
+
+it("shows a change before it is saved", async () => {
+  const { map, files } = await opened([A]);
+  files.edit(FILE, "system A { action New(); }");
+  map.select("New");
+  expect(ready(map).selected).toBe("New");
 });
 
 it("shows the nearest parent when an edit removes the system, and returns when it is back", async () => {
-  const { presenter, source } = await opened([A, "b"]);
-  const edit = async (text: string) => {
-    const loaded = presenter.load();
-    source.reads.at(-1)!.answer(text);
-    await loaded;
-  };
-  await edit("system A {}");
-  expect(ready(presenter).address).toEqual([A]);
-  await edit(TEXT);
-  expect(ready(presenter).address).toEqual([A, "b"]);
+  const { map, files } = await opened([A, "b"]);
+  files.edit(FILE, "system A {}");
+  expect(ready(map).address).toEqual([A]);
+  files.edit(FILE, TEXT);
+  expect(ready(map).address).toEqual([A, "b"]);
 });
 
-it("ignores an old read that ends after a newer read", async () => {
-  const { presenter, source } = await opened([A]);
-  const older = presenter.load();
-  const newer = presenter.load();
-  source.reads[2]!.answer("system A { action New(); }");
-  await newer;
-  source.reads[1]!.answer("system A { action Old(); }");
-  await older;
-  presenter.select("New");
-  expect(ready(presenter).selected).toBe("New");
+it("keeps the last correct map while the text has a syntax problem", async () => {
+  const { map, files } = await opened([A, "b"]);
+  files.edit(FILE, `${TEXT} system C { act`);
+  expect(ready(map).address).toEqual([A, "b"]);
+  expect(ready(map).details?.text).toBe("system B { action Stop(); }");
+  expect(ready(map).problems.map((problem) => problem.code)).toEqual(["syntax"]);
+  files.edit(FILE, `${TEXT} system C {}`);
+  expect(ready(map).problems).toEqual([]);
 });
 
-it("reads the files again when one changes", async () => {
-  const { source } = await opened();
-  source.changed();
-  expect(source.reads).toHaveLength(2);
+it("moves the editor to the declaration on the map", async () => {
+  const { map, editor } = await opened([], { [FILE]: TEXT, "b.system": "system Other {}" });
+  map.open(["b.system:Other"]);
+  expect(editor.stateBroadcast.get()).toMatchObject({ file: "b.system", target: { index: 0 } });
+  map.open([A]);
+  map.select("Go");
+  expect(editor.stateBroadcast.get()).toMatchObject({ file: FILE, target: { index: TEXT.indexOf("action Go") } });
 });
 
-it("tells the reason when the files do not load", async () => {
-  const source = new ManualSource();
-  const presenter = new MapPresenter(source, new InMemoryPlace());
-  const loaded = presenter.load();
-  source.reads[0]!.fail("no folder");
-  await loaded;
-  expect(presenter.screenBroadcast.get()).toEqual({ kind: "failed", message: "no folder" });
+it("does not move the editor while the user writes", async () => {
+  const { map, editor, files } = await opened([A]);
+  map.select("Go");
+  const { target } = editor.stateBroadcast.get();
+  files.edit(FILE, `scalar X; ${TEXT}`);
+  expect(editor.stateBroadcast.get().target).toBe(target);
+});
+
+it("opens a new file, and a different one after the new file is removed", async () => {
+  const { editor, files } = await opened();
+  expect(editor.stateBroadcast.get().file).toBe(FILE);
+  editor.createFile("payments");
+  expect(editor.stateBroadcast.get()).toMatchObject({ isOpen: true, file: "payments.system" });
+  files.discard("payments.system");
+  expect(editor.stateBroadcast.get().file).toBe(FILE);
 });

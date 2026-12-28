@@ -5,7 +5,8 @@ and the connections between them. A renderer draws the definition as a map that 
 traverse.
 
 **Status: draft.** The syntax is not final. A checker finds errors in the syntax, the names, the
-ports, the types and the contracts. A renderer shows the map.
+ports, the types and the contracts. A renderer shows the map, and
+an editor changes the text.
 
 ## The ideas
 
@@ -83,14 +84,34 @@ ports, the types and the contracts. A renderer shows the map.
 
 Read [`examples/billing`](examples/billing). Each file shows one part of the language.
 
+## Use it in your project
+
+You need Node 22 or later. Install the package from GitHub, make a folder, and open it:
+
+```
+npm install -D github:jaredjbarnes/system-spec
+mkdir spec
+npx system-spec spec
+```
+
+The command prints an address. Open it in your browser to see the map and the editor. The
+`.system` files stay in your repository. To find the mistakes in a build, use `npx system-spec check spec`. Its exit code is 1
+if there are errors.
+
+## The editor
+
+Select **Edit** to open the text beside the map.
+
+- The editor follows the map. Click a cell, and the editor goes to its text.
+- The map changes while you write. Cmd+S or Ctrl+S saves the file.
+- While the text has a syntax error, the map shows the last correct text of that file.
+- Click a problem to go to its position.
+- If a file changes in the folder while you have changes to it, the editor asks which text to keep.
+  A save does not replace a change that the editor did not show you.
+
+The server accepts connections only from your computer. It writes only `.system` files in the folder.
+
 ## The map
-
-```
-npm run dev
-SPEC_DIR=path/to/folder npm run dev
-```
-
-The first command shows `examples/billing`. The map changes when you save a file.
 
 - **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
@@ -111,11 +132,6 @@ clarity-pattern-parser for these parts:
 
 ## The checker
 
-```
-npm install
-npm run check -- examples/billing
-```
-
 The checker finds a name that does not exist, a port that nothing fills, an adapter for the wrong
 port, and an event that does not match its action. If an assembly runs a system, the assembly must
 fill all the ports of that system. This includes the systems that its adapters use.
@@ -123,9 +139,13 @@ fill all the ports of that system. This includes the systems that its adapters u
 The checker also finds a condition with no meaning, two states that overlap, and an enum value that
 no state permits. It cannot prove that code obeys a contract. Tests must do that.
 
-To run the tests:
+## Work on system-spec
 
 ```
+npm install
+npm run dev                             # Shows examples/billing.
+SPEC_DIR=path/to/folder npm run dev     # Shows a different folder.
+npm run check -- examples/billing
 npm test
 npm run typecheck
 ```

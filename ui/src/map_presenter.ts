@@ -1,14 +1,9 @@
-import { type IBroadcast, Signal } from "@j13b/state";
-import { open, type Workspace } from "../../src/check";
+import { type IBroadcast, type ISubscription, Signal } from "@j13b/state";
+import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
 import { type Address, hiveCells, symbolAt } from "../../src/map";
-
-/** Gives the text of all the `.system` files. */
-export interface SourcePort {
-  read(): Promise<ReadonlyMap<string, string>>;
-  /** Calls back when a file changes. Returns a function that stops this. */
-  onChange(callback: () => void): () => void;
-}
+import { type DeclaredSymbol, fileOf } from "../../src/name_table";
+import type { FilesState, SpecFiles } from "./spec_files";
 
 /** Keeps the address, for example in the browser history. */
 export interface PlacePort {
@@ -21,45 +16,52 @@ export interface PlacePort {
 export type Screen =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; workspace: Workspace; address: Address; selected: string | null; details: Details | null };
+  | {
+      kind: "ready";
+      names: Workspace["names"];
+      problems: Problem[];
+      address: Address;
+      selected: string | null;
+      details: Details | null;
+    };
+
+/** A position in the text of a file. */
+export interface TextPlace {
+  file: string;
+  index: number;
+}
 
 /** Holds the place on the map and the selected cell. */
 export class MapPresenter {
   private readonly _screen = new Signal<Screen>({ kind: "loading" });
+  private readonly _focus = new Signal<TextPlace | null>(null);
+  /** The newest text of each file that has no syntax problem. */
+  private readonly _correct = new Map<string, string>();
   private _sources: ReadonlyMap<string, string> = new Map();
   private _workspace: Workspace | null = null;
   private _address: Address;
   private _selected: string | null = null;
-  private _latestRead = 0;
-  private readonly _stops: (() => void)[];
+  private _focused: string | null = null;
+  private readonly _subscription: ISubscription<FilesState>;
+  private readonly _stop: () => void;
 
   constructor(
-    private readonly _source: SourcePort,
+    files: SpecFiles,
     private readonly _place: PlacePort,
   ) {
     this._address = _place.read();
-    this._stops = [
-      _source.onChange(() => void this.load()),
-      _place.onMove(() => this._move(this._place.read())),
-    ];
+    this._subscription = files.stateBroadcast.subscribe((state) => this._read(state));
+    this._stop = _place.onMove(() => this._move(this._place.read()));
+    this._read(files.stateBroadcast.get());
   }
 
   get screenBroadcast(): IBroadcast<Screen> {
     return this._screen.broadcast;
   }
 
-  async load(): Promise<void> {
-    const read = ++this._latestRead;
-    try {
-      const sources = await this._source.read();
-      if (read !== this._latestRead) return; // A newer read has the correct text.
-      this._sources = sources;
-      this._workspace = open(sources);
-      this._show();
-    } catch (error) {
-      if (read !== this._latestRead) return;
-      this._screen.set({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
-    }
+  /** The declaration on the screen. It changes when the user goes to a different one. */
+  get focusBroadcast(): IBroadcast<TextPlace | null> {
+    return this._focus.broadcast;
   }
 
   open(address: Address): void {
@@ -73,9 +75,28 @@ export class MapPresenter {
   }
 
   dispose(): void {
-    this._latestRead++;
-    for (const stop of this._stops) stop();
+    this._subscription.unsubscribe();
+    this._stop();
     this._screen.dispose();
+    this._focus.dispose();
+  }
+
+  private _read(state: FilesState): void {
+    if (state.kind !== "ready") {
+      this._screen.set(state);
+      return;
+    }
+    const texts = new Map([...state.files].map(([file, { text }]) => [file, text]));
+    const current = open(texts);
+    const broken = new Set(current.problems.filter((p) => p.code === "syntax").map((p) => p.file));
+
+    for (const [file, text] of texts) if (!broken.has(file)) this._correct.set(file, text);
+    // While a person types, a file often has a syntax problem. The map keeps the last correct text
+    // of that file, so the systems in it do not disappear.
+    this._sources = new Map([...texts].map(([file, text]) => [file, this._correct.get(file) ?? text]));
+    const names = broken.size === 0 ? current.names : open(this._sources).names;
+    this._workspace = { names, problems: current.problems };
+    this._show();
   }
 
   private _move(address: Address): void {
@@ -86,7 +107,7 @@ export class MapPresenter {
 
   private _show(): void {
     if (this._workspace == null) return;
-    const { names } = this._workspace;
+    const { names, problems } = this._workspace;
     // An edit can remove the system on the screen. The nearest parent that exists replaces it.
     let address = this._address;
     while (address.length > 0 && symbolAt(names, address) == null) address = address.slice(0, -1);
@@ -96,10 +117,19 @@ export class MapPresenter {
     const shown = cell?.symbol ?? owner;
     this._screen.set({
       kind: "ready",
-      workspace: this._workspace,
+      names,
+      problems,
       address,
       selected: cell?.name ?? null,
       details: shown && detailsOf(names, this._sources, shown),
     });
+    this._setFocus(shown);
+  }
+
+  private _setFocus(shown: DeclaredSymbol | null): void {
+    const key = shown && `${fileOf(shown)} ${shown.fullName}`;
+    if (key === this._focused) return;
+    this._focused = key;
+    this._focus.set(shown && { file: fileOf(shown), index: shown.declaration.span.start });
   }
 }
