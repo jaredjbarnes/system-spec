@@ -1,9 +1,8 @@
 import { type IBroadcast, type ISubscription, Signal } from "@j13b/state";
 import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
-import { type Address, addressOf, hiveCells, hiveLinks, isData, levelsOf, mapNodes, neighborsOf, renamedAddress, symbolAt } from "../../src/map";
+import { type Address, addressOf, type HiveLink, hiveCells, hiveLinks, isData, levelsOf, mapNodes, neighborsOf, renamedAddress, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
-import { type Arrows, arrowsOf, type ExtraArrow } from "./arrows";
 import { Camera } from "./camera";
 import type { FilesState, SpecFiles } from "./spec_files";
 
@@ -28,7 +27,7 @@ export type Screen =
       selected: string | null;
       /** True if one more click on the selected tile opens it. */
       canOpen: boolean;
-      arrows: Arrows;
+      links: HiveLink[];
       details: Details | null;
     };
 
@@ -59,6 +58,14 @@ function tilesOf(names: Workspace["names"], address: Address, owner: DeclaredSym
   return [...cells, ...beside("left", left), ...beside("right", right)];
 }
 
+/**
+ * The arrows to draw. A reaction shows what occurs in the system, so its arrow is always there. The
+ * other arrows are many, and they hide the map. The map draws these only for the selected tile.
+ */
+function linksOf(links: HiveLink[], selected: string | null): HiveLink[] {
+  return links.filter(({ from, to, kind }) => kind === "reaction" || from === selected || to === selected);
+}
+
 /** A position in the text of a file. */
 export interface TextPlace {
   file: string;
@@ -84,7 +91,6 @@ export class MapPresenter {
   private _workspace: Workspace | null = null;
   private _address: Address;
   private _selected: string | null = null;
-  private readonly _shownArrows = new Set<ExtraArrow>();
   /** The tiles at the last drawing. They find a selected tile again after a person renames it. */
   private _tiles: Tile[] = [];
   /** The current place, and the address of the declaration in it. They find it again after a new name. */
@@ -143,12 +149,6 @@ export class MapPresenter {
     this._sendFocus();
   }
 
-  /** Applies to each place, so a person sets it one time. */
-  toggleArrows(kind: ExtraArrow): void {
-    if (!this._shownArrows.delete(kind)) this._shownArrows.add(kind);
-    this._show();
-  }
-
   dispose(): void {
     this._subscription.unsubscribe();
     this._stop();
@@ -205,7 +205,7 @@ export class MapPresenter {
       address,
       selected: selected?.name ?? null,
       canOpen: selected?.opens != null,
-      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), selected?.name ?? null, this._shownArrows),
+      links: owner == null ? [] : linksOf(hiveLinks(names, owner), selected?.name ?? null),
       // On the full map the details would move the map, and the next click would not hit the same tile.
       details: owner == null || this._shown == null ? null : detailsOf(names, this._sources, this._shown),
     });

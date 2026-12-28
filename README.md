@@ -199,8 +199,7 @@ The server accepts connections only from your computer. It reads the
 - The map can change the order of the connected ports, so fewer lines cross.
 - An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
 - A blue line goes from an action to a thing that it uses.
-- The dashed lines are always there. Click a tile to see its blue and orange lines. Select **Show calls**
-  or **Show wiring** to see all the lines of that color.
+- The dashed lines are always there. Click a tile to see its blue and orange lines.
 
 ## The grammar
 

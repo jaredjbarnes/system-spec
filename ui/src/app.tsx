@@ -5,7 +5,6 @@ import type { Details } from "../../src/details";
 import { type Address, type HiveLink, isData, symbolAt } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
 import { AddMenu } from "./add_menu";
-import type { ExtraArrow } from "./arrows";
 import { DataView } from "./data_view";
 import type { EditorPresenter } from "./editor_presenter";
 import type { MapPresenter } from "./map_presenter";
@@ -32,17 +31,10 @@ export function App({ files, map, editor }: AppProps) {
             {isReady && screen.names.files().length === 0 && (
               <BodyText className="map-message">This folder has no .system files. Select Add to make the first one.</BodyText>
             )}
-            {isReady && <Place key={screen.address.join("/")} names={screen.names} presenter={map} address={screen.address} selected={screen.selected} links={screen.arrows.links} />}
+            {isReady && <Place key={screen.address.join("/")} names={screen.names} presenter={map} address={screen.address} selected={screen.selected} links={screen.links} />}
             <HStack className="breadcrumb" width="auto" gap="4px" vAlign="center">
               <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
               <AddMenu editor={editor} />
-              {isReady &&
-                screen.arrows.extras.map(({ kind, isShown }) => (
-                  <Button key={kind} size="sm" hierarchy="secondary" title={ARROWS[kind].meaning} aria-pressed={isShown} onClick={() => map.toggleArrows(kind)}>
-                    <ArrowSample kind={kind} />
-                    {`${isShown ? "Hide" : "Show"} ${ARROWS[kind].name}`}
-                  </Button>
-                ))}
             </HStack>
             <Legend />
           </VBody>
@@ -119,10 +111,11 @@ const LEGEND = [
   ["function", "function, lambda"],
 ] as const;
 
-const ARROWS: Record<ExtraArrow, { name: string; meaning: string }> = {
-  use: { name: "calls", meaning: "From an action to the things that it uses" },
-  wire: { name: "wiring", meaning: "From an embedded system to the things that fill its ports" },
-};
+const ARROW_LEGEND = [
+  ["use", "action uses it"],
+  ["wire", "fills a port"],
+  ["reaction", "event starts an action"],
+] as const;
 
 function ArrowSample({ kind }: { kind: HiveLink["kind"] }) {
   return (
@@ -146,10 +139,12 @@ function Legend() {
           <Caption>{label}</Caption>
         </HStack>
       ))}
-      <HStack width="auto" gap="6px" vAlign="center">
-        <ArrowSample kind="reaction" />
-        <Caption>event starts an action</Caption>
-      </HStack>
+      {ARROW_LEGEND.map(([kind, label]) => (
+        <HStack key={kind} width="auto" gap="6px" vAlign="center">
+          <ArrowSample kind={kind} />
+          <Caption>{label}</Caption>
+        </HStack>
+      ))}
     </HStack>
   );
 }

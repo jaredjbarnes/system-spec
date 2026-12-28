@@ -52,7 +52,7 @@ html, body, #root { height: 100%; margin: 0; }
 .line-use { stroke: #8fc0ff; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }
-.arrow-sample { flex: none; margin-right: 6px; }
+.arrow-sample { flex: none; }
 .arrow-focus path { fill: #fff; }
 .arrow-use path { fill: #8fc0ff; }
 .arrow-wire path { fill: #ffb27a; }
