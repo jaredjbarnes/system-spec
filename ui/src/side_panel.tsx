@@ -1,5 +1,5 @@
 import { useSignalValue } from "@j13b/react-state";
-import { BodyText, Button, ButtonGroup, Caption, HStack, SidebarEnd, Spacer, Toggle, VBody, VStack } from "@j13b/ui";
+import { BodyText, Button, Caption, HStack, SidebarEnd, VBody, VStack } from "@j13b/ui";
 import { type PointerEvent, type ReactNode, useState } from "react";
 import type { Problem } from "../../src/check";
 import type { NameTable } from "../../src/name_table";
@@ -23,38 +23,25 @@ interface SidePanelProps {
 
 /** The details or the text of the item on the map. When there is nothing to show, the map gets the space. */
 export function SidePanel({ files, editor, names, problems, children }: SidePanelProps) {
-  const { panel } = useSignalValue(editor.stateBroadcast);
+  const { isOpen: isEditing } = useSignalValue(editor.stateBroadcast);
   const [width, setWidth] = useState(START_WIDTH);
-  const isEmpty = panel === "view" && children == null && problems.length === 0;
-  const isOpen = panel !== "hidden" && !isEmpty;
+  const isOpen = isEditing || children != null || problems.length > 0;
   const list = <Problems problems={problems} files={files} editor={editor} />;
   return (
     <>
-      <HStack className={`panel-bar${isOpen ? "" : " is-floating"}`} width={isOpen ? `${width}px` : "auto"} gap="8px" vAlign="center">
-        <ButtonGroup size="sm" aria-label="What to show beside the map">
-          <Toggle selected={panel === "view"} onSelectedChange={() => editor.show("view")}>
-            View
-          </Toggle>
-          <Toggle selected={panel === "edit"} onSelectedChange={() => editor.show("edit")}>
-            Edit
-          </Toggle>
-        </ButtonGroup>
-        {!isOpen && problems.length > 0 && <Caption>{problems.length === 1 ? "1 problem" : `${problems.length} problems`}</Caption>}
-        <Spacer fillSpaceWeight={1} />
-        {isOpen && (
-          <Button size="sm" hierarchy="tertiary" onClick={() => editor.show("hidden")}>
-            Hide
-          </Button>
-        )}
+      <HStack className="panel-bar" width="auto">
+        <Button size="sm" hierarchy="secondary" onClick={() => (isEditing ? editor.close() : editor.open())}>
+          {isEditing ? "Close" : "Edit"}
+        </Button>
       </HStack>
       {/* The editor stays in the page while it is not visible, so it keeps its undo history. */}
       <SidebarEnd className={`side-panel${isOpen ? "" : " is-closed"}`} width={isOpen ? `${width}px` : "0px"}>
         {isOpen && <ResizeHandle width={width} onResize={setWidth} />}
-        <VStack height="fill" width={`${width}px`} className={`panel-layer${panel === "edit" ? "" : " is-behind"}`}>
+        <VStack height="fill" width={`${width}px`} className={`panel-layer${isEditing ? "" : " is-behind"}`}>
           <EditorPanel files={files} editor={editor} names={names} problems={problems} />
           {list}
         </VStack>
-        {isOpen && panel === "view" && (
+        {isOpen && !isEditing && (
           <VBody height="fill" width={`${width}px`} className="panel-layer" overflowY="auto" padding="16px" gap="16px">
             {list}
             {children}

@@ -5,11 +5,8 @@ import { type DeclaredSymbol, fileOf } from "../../src/name_table";
 import type { MapPresenter, TextPlace } from "./map_presenter";
 import type { SpecFiles } from "./spec_files";
 
-/** What is beside the map. */
-export type Panel = "view" | "edit" | "hidden";
-
 export interface EditorState {
-  panel: Panel;
+  isOpen: boolean;
   file: string | null;
   /** The position to show. Each request is a new object, also for the same position. */
   target: TextPlace | null;
@@ -26,7 +23,7 @@ const FIRST_FILE = "spec.system";
 
 /** Holds the file in the editor. The editor follows the map. */
 export class EditorPresenter {
-  private readonly _state = new Signal<EditorState>({ panel: "view", file: null, target: null });
+  private readonly _state = new Signal<EditorState>({ isOpen: false, file: null, target: null });
   private readonly _addable = new Signal<Addable>({ addable: [], blockedBy: null });
   private readonly _subscriptions: { unsubscribe(): void }[];
 
@@ -68,8 +65,13 @@ export class EditorPresenter {
     this.goTo({ file, index: first.start, end: first.end });
   }
 
-  show(panel: Panel): void {
-    this._change({ panel });
+  open(): void {
+    this._change({ isOpen: true });
+  }
+
+  /** The text that is not saved stays. */
+  close(): void {
+    this._change({ isOpen: false });
   }
 
   openFile(file: string): void {
@@ -77,7 +79,7 @@ export class EditorPresenter {
   }
 
   goTo(place: TextPlace): void {
-    this._change({ panel: "edit", file: place.file, target: { ...place } });
+    this._change({ isOpen: true, file: place.file, target: { ...place } });
   }
 
   /** Makes a file and opens it. The name can omit `.system`. */

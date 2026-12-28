@@ -100,7 +100,7 @@ it("opens a new file, and a different one after the new file is removed", async 
   const { editor, files } = await opened();
   expect(editor.stateBroadcast.get().file).toBe(FILE);
   editor.createFile("payments");
-  expect(editor.stateBroadcast.get()).toMatchObject({ panel: "edit", file: "payments.system" });
+  expect(editor.stateBroadcast.get()).toMatchObject({ isOpen: true, file: "payments.system" });
   files.discard("payments.system");
   expect(editor.stateBroadcast.get().file).toBe(FILE);
 });
@@ -109,8 +109,8 @@ it("adds a tile, selects it, and selects its name in the editor", async () => {
   const { map, editor, files } = await opened([A]);
   editor.add("port");
   expect(ready(map).selected).toBe("NewPort");
-  const { panel, file, target } = editor.stateBroadcast.get();
-  expect([panel, file]).toEqual(["edit", FILE]);
+  const { isOpen, file, target } = editor.stateBroadcast.get();
+  expect([isOpen, file]).toEqual([true, FILE]);
   const state = files.stateBroadcast.get();
   const { text, status } = state.kind === "ready" ? state.files.get(FILE)! : { text: "", status: null };
   expect(text.slice(target!.index, target!.end)).toBe("NewPort");

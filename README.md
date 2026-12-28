@@ -103,8 +103,8 @@ if there are errors.
 
 ## The editor
 
-The panel beside the map has two sides. **View** shows the details, and **Edit** shows the text. Drag
-the edge of the panel to change its width, or select **Hide** to give the map all the space.
+The panel beside the map shows the details. Select **Edit** to show the text, and **Close** to go
+back to the details. Drag the edge of the panel to change its width.
 
 - **+ Add** puts a new tile in the place on the map: a system, an action, a port, an event, and more.
   The editor selects its name, so you can write the name and then the details.
