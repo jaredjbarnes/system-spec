@@ -1,7 +1,7 @@
 import { useSignalValue } from "@j13b/react-state";
-import { Button, HStack } from "@j13b/ui";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { type Camera, wheelZoom } from "./camera";
+import { Button, Caption, HStack } from "@j13b/ui";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Camera, isPinch, wheelZoom } from "./camera";
 import type { Point } from "./layout";
 
 const ZOOM_STEP = 1.5;
@@ -48,21 +48,40 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
   const height = Math.max(...ys) + margin - top;
 
   const svg = useRef<SVGSVGElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; start: Point; last: Point; moved: boolean } | null>(null);
   const { zoom, x, y } = useSignalValue(camera.viewBroadcast);
 
   useLayoutEffect(() => camera.setBox({ left, top, width, height }), [camera, left, top, width, height]);
 
+  // A scroll belongs to the browser until a person clicks the map, so a swipe can go back. Each place
+  // has its own canvas, so a new place starts with this off.
+  const [scrollZooms, setScrollZooms] = useState(false);
+  useEffect(() => {
+    if (!scrollZooms) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!area.current!.contains(event.target as Node) && !svg.current!.contains(event.target as Node)) setScrollZooms(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setScrollZooms(false);
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [scrollZooms]);
+
   // React listens for the wheel in a way that cannot stop the zoom of the browser.
   useEffect(() => {
     const element = svg.current!;
     const onWheel = (event: WheelEvent) => {
+      if (!scrollZooms && !isPinch(event)) return;
       event.preventDefault();
       camera.zoomBy(wheelZoom(event), drawingPoint(element, event));
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [camera]);
+  }, [camera, scrollZooms]);
 
   const onPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0 || !event.isPrimary) return;
@@ -87,6 +106,10 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
     if (drag.current?.moved) event.stopPropagation();
     drag.current = null;
   };
+  // A click on a cell opens or selects it. Only a click on empty space is for the map.
+  const onClick = (event: React.MouseEvent) => {
+    if ((event.target as Element).closest('[role="button"]') == null) setScrollZooms(true);
+  };
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const command = {
@@ -109,7 +132,7 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the keys zoom and move the map. */}
       <svg
         ref={svg}
-        className={`map${zoom > 1 ? " is-zoomed" : ""}`}
+        className={`map${zoom > 1 ? " is-zoomed" : ""}${scrollZooms ? " is-live" : ""}`}
         viewBox={`${left} ${top} ${width} ${height}`}
         role="group"
         aria-label="Map"
@@ -117,6 +140,7 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onClickCapture={onClickCapture}
+        onClick={onClick}
         onKeyDown={onKeyDown}
       >
         <defs>
@@ -130,7 +154,8 @@ export function Canvas(props: { camera: Camera; points: Point[]; margin: number;
           <Closeness.Provider value={2 ** (Math.floor(Math.log2(zoom) * 2) / 2)}>{children}</Closeness.Provider>
         </g>
       </svg>
-      <HStack className="zoom-controls" width="auto" gap="4px" vAlign="center">
+      <HStack ref={area} className="zoom-controls" width="auto" gap="4px" vAlign="center">
+        <Caption>{scrollZooms ? "Scroll zooms. Esc stops it." : "Click the map to zoom with scroll"}</Caption>
         <Button hierarchy="secondary" aria-label="Zoom out" disabled={zoom === 1} onClick={() => camera.zoomBy(1 / ZOOM_STEP)}>
           −
         </Button>

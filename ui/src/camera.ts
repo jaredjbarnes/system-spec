@@ -79,7 +79,7 @@ function pixelsOf({ deltaY, deltaMode }: Wheel): number {
 }
 
 /** Ctrl with the wheel of a mouse also sets `ctrlKey`, but its numbers are large. */
-function isPinch({ deltaY, deltaMode, ctrlKey }: Wheel): boolean {
+export function isPinch({ deltaY, deltaMode, ctrlKey }: Wheel): boolean {
   return ctrlKey && deltaMode === 0 && Math.abs(deltaY) < LARGEST_PINCH;
 }
 
