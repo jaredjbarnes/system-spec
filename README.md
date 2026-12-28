@@ -194,6 +194,8 @@ The server accepts connections only from your computer. It reads the
 - Each place keeps its zoom. When you go back, you see the same part of it.
 - **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
+- A long side goes into two rows, so the system stays small. This occurs only if it makes the system
+  smaller, and if an empty ring stays between the rows and the tiles inside.
 - Click a tile to focus it. The map shows all its arrows, and the panel shows its text and its adapters.
 - Click it again to go into it. A click on an empty part of the map ends the focus.
 - Go into data to see its fields, the data around it and its states. The arrows are the actions that

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { open } from "../src/check";
 import { type HiveCell, hiveCells, type MapNode, mapNodes, type Side, symbolAt } from "../src/map";
-import { arrangeCells, distance, honeycomb, NODE_RADIUS, nameLines, type PlacedMap, placeMap, untangleNeighbors } from "../ui/src/layout";
+import { arrangeCells, distance, honeycomb, NODE_RADIUS, nameLines, type PlacedMap, placeMap, ringsFor, untangleNeighbors } from "../ui/src/layout";
 
 const CENTER = { x: 0, y: 0 };
 
@@ -39,6 +39,26 @@ describe("honeycomb", () => {
     expect(at("right").x).toBeGreaterThan(50);
     expect(at("top").y).toBeLessThan(-50);
     expect(at("bottom").y).toBeGreaterThan(50);
+  });
+
+  it.each([
+    ["one row for a few actions", 5, 0, 4, 1],
+    ["two rows for many actions", 10, 5, 5, 2],
+    ["two rows when the inside has space", 28, 24, 14, 2],
+    ["one row when the inside is full", 7, 30, 6, 1],
+  ])("uses %s", (_, actions, data, rings, rows) => {
+    const cells = cellsOf(`system S { ${repeat(actions, (i) => `action A${i}();`)} ${repeat(data, (i) => `data D${i} {}`)} }`);
+    expect(ringsFor(cells)).toBe(rings);
+    const placed = honeycomb(cells, CENTER, 100).cells.filter((c) => c.cell != null);
+    const columns = new Set(placed.filter((c) => c.cell!.side === "left").map((c) => c.center.x.toFixed(3)));
+    expect(columns.size).toBe(rows);
+  });
+
+  it("keeps the arrows between the rows and the inside free", () => {
+    const comb = honeycomb(cellsOf(`system S { ${repeat(28, (i) => `action A${i}();`)} ${repeat(24, (i) => `data D${i} {}`)} }`), CENTER, 100);
+    const on = (side: Side) => comb.cells.filter((c) => c.cell?.side === side).map((c) => c.center);
+    const nearest = Math.min(...on("left").flatMap((a) => on("inside").map((b) => distance(a, b))));
+    expect(nearest).toBeGreaterThan(comb.cellRadius * Math.sqrt(3) * 1.5);
   });
 
   it("keeps two embedded systems apart", () => {

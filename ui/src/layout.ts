@@ -32,27 +32,53 @@ export function hexagon(center: Point, radius: number, top: "flat" | "pointy"): 
   }).join(" ");
 }
 
-/** The number of rings that a hive needs. The outer ring is the public side and the ports. */
-export function ringsFor(cells: readonly HiveCell[]): number {
+/** The most rows of cells on each side. A long side goes into two rows, so the hive stays small. */
+const MAX_ROWS = 2;
+/** A smaller hive has one row, because more rows save almost nothing there. */
+const MIN_STACKED_RINGS = 4;
+
+interface HiveSize {
+  rings: number;
+  rows: number;
+}
+
+/**
+ * The size that a hive needs. The outer ring is the public side and the ports. The second row is in
+ * the next ring. It is possible only if there is an empty ring between it and the cells inside, so
+ * the arrows have space.
+ */
+function sizeFor(cells: readonly HiveCell[]): HiveSize {
   const count = (side: Side) => cells.filter((cell) => cell.side === side).length;
-  const fits = (n: number) =>
-    Math.max(count("left"), count("right")) <= n + 1 &&
-    Math.max(count("top"), count("bottom")) <= 2 * n - 1 &&
-    count("inside") <= 1 + 3 * n * (n - 1);
-  let rings = 2; // With fewer rings, the outer ring does not look like an edge.
-  while (!fits(rings)) rings++;
-  return rings;
+  const tall = Math.max(count("left"), count("right"));
+  const wide = Math.max(count("top"), count("bottom"));
+  const inside = count("inside");
+  let innerRings = 0; // The rings around the center cell that the cells inside use.
+  while (inside > 1 + 3 * innerRings * (innerRings + 1)) innerRings++;
+
+  const fits = ({ rings, rows }: HiveSize) => {
+    const ringsOfRows = Array.from({ length: rows }, (_, row) => rings - row);
+    const space = rows === 1 ? innerRings < rings : rings >= MIN_STACKED_RINGS && innerRings < rings - rows;
+    return space && tall <= sum(ringsOfRows.map((ring) => ring + 1)) && wide <= sum(ringsOfRows.map((ring) => 2 * ring - 1));
+  };
+  // With fewer than two rings, the outer ring does not look like an edge.
+  for (let rings = 2; ; rings++) {
+    for (let rows = 1; rows <= MAX_ROWS; rows++) if (fits({ rings, rows })) return { rings, rows };
+  }
+}
+
+export function ringsFor(cells: readonly HiveCell[]): number {
+  return sizeFor(cells).rings;
 }
 
 export function outlineRadius(rings: number, cellRadius: number): number {
   return cellRadius * SQRT3 * rings * CELL_GAP;
 }
 
-/** Puts the cells in a hive of the given size. The outline goes through the outer cells. */
+/** Puts the cells in a hive of the given size. The outline goes through the outer row. */
 export function honeycomb(cells: readonly HiveCell[], center: Point, radius: number): Honeycomb {
-  const rings = ringsFor(cells);
+  const { rings, rows } = sizeFor(cells);
   const cellRadius = radius / outlineRadius(rings, 1);
-  const places = placesFor(rings, center, cellRadius);
+  const places = placesFor({ rings, rows }, center, cellRadius);
   return {
     center,
     radius,
@@ -60,9 +86,12 @@ export function honeycomb(cells: readonly HiveCell[], center: Point, radius: num
     cells: SIDES.flatMap((side) => {
       const items = cells.filter((cell) => cell.side === side);
       if (side === "inside") return placeInside(items, places.inside, cellRadius);
-      // The items of a side go in the middle of the side.
-      const first = Math.floor((places[side].length - items.length) / 2);
-      return places[side].map((place, i) => ({ center: place, cell: items[i - first] ?? null }));
+      // The outer row fills first. The items of a row go in the middle of the row.
+      return places[side].flatMap((row) => {
+        const inRow = items.splice(0, row.length);
+        const first = Math.floor((row.length - inRow.length) / 2);
+        return row.map((place, i) => ({ center: place, cell: inRow[i - first] ?? null }));
+      });
     }),
   };
 }
@@ -94,7 +123,10 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function placesFor(rings: number, center: Point, cellRadius: number): Record<Side, Point[]> {
+/** The rows of each side go from the outer row to the inner row. */
+type Places = Record<Exclude<Side, "inside">, Point[][]> & { inside: Point[] };
+
+function placesFor({ rings, rows }: HiveSize, center: Point, cellRadius: number): Places {
   const all: { q: number; ring: number; point: Point }[] = [];
   for (let q = -rings; q <= rings; q++) {
     for (let r = Math.max(-rings, -q - rings); r <= Math.min(rings, -q + rings); r++) {
@@ -108,17 +140,18 @@ function placesFor(rings: number, center: Point, cellRadius: number): Record<Sid
       });
     }
   }
-  const outer = all.filter((place) => place.ring === rings);
   const points = (places: typeof all) => places.map((place) => place.point);
   const down = (a: Point, b: Point) => a.y - b.y;
   const across = (a: Point, b: Point) => a.x - b.x;
-  const middle = outer.filter((place) => Math.abs(place.q) !== rings);
+  const rowsOf = (isOnSide: (place: (typeof all)[number]) => boolean, order: typeof down) =>
+    Array.from({ length: rows }, (_, row) => points(all.filter((place) => place.ring === rings - row && isOnSide(place))).sort(order));
+  const isMiddle = ({ q, ring }: (typeof all)[number]) => Math.abs(q) !== ring;
   return {
-    left: points(outer.filter((place) => place.q === -rings)).sort(down),
-    right: points(outer.filter((place) => place.q === rings)).sort(down),
-    top: points(middle.filter((place) => place.point.y < center.y)).sort(across),
-    bottom: points(middle.filter((place) => place.point.y > center.y)).sort(across),
-    inside: points(all.filter((place) => place.ring < rings).sort((a, b) => a.ring - b.ring)),
+    left: rowsOf(({ q, ring }) => q === -ring, down),
+    right: rowsOf(({ q, ring }) => q === ring, down),
+    top: rowsOf((place) => isMiddle(place) && place.point.y < center.y, across),
+    bottom: rowsOf((place) => isMiddle(place) && place.point.y > center.y, across),
+    inside: points(all.filter((place) => place.ring <= rings - rows).sort((a, b) => a.ring - b.ring)),
   };
 }
 
@@ -294,8 +327,12 @@ function byHeight(lines: readonly { entry: string; y: number }[]): string[] {
   return [...heights].sort(([, a], [, b]) => average(a) - average(b)).map(([entry]) => entry);
 }
 
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
 function average(values: readonly number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  return sum(values) / values.length;
 }
 
 /** Puts the connected cells in the given order. The other cells keep their places. */
