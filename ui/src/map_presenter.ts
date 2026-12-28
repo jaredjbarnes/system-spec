@@ -199,7 +199,6 @@ export class MapPresenter {
     }
     this._tiles = tiles;
     this._shown = selected?.symbol ?? owner;
-    const cells = owner == null ? [] : hiveCells(names, owner);
     this._screen.set({
       kind: "ready",
       names,
@@ -207,7 +206,7 @@ export class MapPresenter {
       address,
       selected: selected?.name ?? null,
       canOpen: selected?.opens != null,
-      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), cells, selected?.name ?? null, this._showsAllArrows),
+      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), selected?.name ?? null, this._showsAllArrows),
       showsAllArrows: this._showsAllArrows,
       // On the full map the details would move the map, and the next click would not hit the same tile.
       details: owner == null || this._shown == null ? null : detailsOf(names, this._sources, this._shown),

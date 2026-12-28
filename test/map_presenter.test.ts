@@ -221,19 +221,18 @@ it("opens the file that does not save", async () => {
   expect(unsavedFiles(files.stateBroadcast.get())).toEqual(["b.system"]);
 });
 
-it("draws the arrows into the system, and the other arrows only for the selected cell or on request", async () => {
+it("draws the arrows of the reactions, and the other arrows only for the selected cell or on request", async () => {
   const text = `system A { embed B b { Out = Log; Next = Go; } on b.Done do Go; internal action Go() { uses Log; } port Log(); }
     system B { event Done {} port Out(); port Next(); }`;
   const { map } = await opened([A], { [FILE]: text });
   const arrows = () => ready(map).arrows.links.map(({ from, to, kind }) => `${kind} ${from} ${to}`);
-  const inside = ["reaction b Go", "wire b Go"];
   const all = ["reaction b Go", "wire b Log", "wire b Go", "use Go Log"];
-  expect(arrows()).toEqual(inside);
+  expect(arrows()).toEqual(["reaction b Go"]);
   expect(ready(map).arrows.hasMore).toBe(true);
   map.select("Log");
-  expect(arrows()).toEqual(all);
+  expect(arrows()).toEqual(["reaction b Go", "wire b Log", "use Go Log"]);
   map.select(null);
-  expect(arrows()).toEqual(inside);
+  expect(arrows()).toEqual(["reaction b Go"]);
   map.toggleAllArrows();
   expect(arrows()).toEqual(all);
   map.open([]);
