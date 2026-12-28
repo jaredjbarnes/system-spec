@@ -1,0 +1,85 @@
+// The model of one file. It holds names as they are written. `NameTable` finds what they mean.
+
+export interface Span {
+  start: number;
+  end: number;
+}
+
+export interface Name {
+  text: string;
+  span: Span;
+}
+
+export interface Path {
+  segments: Name[];
+  span: Span;
+}
+
+export type TypeExpression =
+  | { kind: "named"; path: Path }
+  | { kind: "repeated"; of: TypeExpression }
+  | { kind: "optional"; of: TypeExpression }
+  | { kind: "lambda"; inputs: TypeExpression[]; result: TypeExpression | null };
+
+export interface Field {
+  name: Name;
+  type: TypeExpression;
+}
+
+export interface Signature {
+  inputs: Field[];
+  result: TypeExpression | null;
+}
+
+export interface Wire {
+  port: Path;
+  filler: Path;
+}
+
+export interface Reaction {
+  event: Path;
+  action: Path;
+}
+
+export interface Literal {
+  kind: "string" | "number" | "boolean";
+  text: string;
+  span: Span;
+}
+
+export type Declaration =
+  | { kind: "scalar"; name: Name }
+  | { kind: "data" | "oneof" | "event"; name: Name; fields: Field[] }
+  | { kind: "enum"; name: Name; values: Name[] }
+  | { kind: "const"; name: Name; type: TypeExpression; value: Literal }
+  | { kind: "lambda" | "function" | "action" | "tool"; name: Name; signature: Signature }
+  | { kind: "signal"; name: Name; type: TypeExpression }
+  | { kind: "port"; name: Name; shape: PortShape }
+  | { kind: "embed"; name: Name; type: TypeExpression; wires: Wire[] }
+  | {
+      kind: "system";
+      name: Name;
+      external: boolean;
+      members: Declaration[];
+      exposures: Path[];
+      reactions: Reaction[];
+    }
+  | { kind: "agent"; name: Name; instructions: Path[]; tools: Declaration[] }
+  | { kind: "adapter"; name: Name; port: Path; uses: Path[] }
+  | { kind: "assembly"; name: Name; wires: Wire[] };
+
+export type PortShape =
+  | { kind: "call"; signature: Signature }
+  | { kind: "members"; members: Declaration[] };
+
+export type DeclarationOf<K extends Declaration["kind"]> = Extract<Declaration, { kind: K }>;
+
+export interface Import {
+  names: Name[];
+  from: Name;
+}
+
+export interface SystemFile {
+  imports: Import[];
+  declarations: Declaration[];
+}

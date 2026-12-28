@@ -28,6 +28,13 @@ data = "data" + ws ~/ identifier + ws? + field-block
 enum = "enum" + ws ~/ identifier + ws? + enum-block
 oneof = "oneof" + ws ~/ identifier + ws? + field-block
 
+# Constants
+long-string = /"""[\s\S]*?"""/
+number = /-?\d+(?:\.\d+)?/
+boolean = "true" | "false"
+literal = long-string | string | number | boolean
+const = "const" + ws ~/ type + ws + identifier + ws? + "=" + ws? + literal + end
+
 # Functions and actions
 lambda = "lambda" + ws ~/ identifier + ws? + signature + end
 function = "function" + ws ~/ identifier + ws? + signature + end
@@ -62,13 +69,21 @@ adapter-body = adapter-block | end
 adapter = "adapter" + ws ~/ identifier + ws + "fulfills" + ws + path + ws? + adapter-body
 assembly = "assembly" + ws ~/ identifier + ws? + wire-block
 
-# Systems that contain systems
+# Agents, and systems that contain systems
+instructions = "instructions" + ws ~/ path + end
+tool = "tool" + ws ~/ identifier + ws? + signature + end
+agent-member = instructions | tool
+agent-line = docs? + agent-member + trailing-doc?
+agent-lines = (agent-line, ws trim)+
+agent-block = open-brace + ws? + agent-lines? + ws? + close-brace
+agent = "agent" + ws ~/ identifier + ws? + agent-block
+
 embed-body = wire-block | end
 embed = "embed" + ws ~/ type + ws + identifier + ws? + embed-body
 expose = "expose" + ws ~/ path + end
 reaction = "on" + ws ~/ path + ws + "do" + ws + path + end
 
-system-member = data | enum | oneof | scalar | lambda | function | action | event | signal | port | embed | expose | reaction
+system-member = data | enum | oneof | scalar | const | lambda | function | action | event | signal | port | embed | expose | reaction
 system-line = docs? + system-member + trailing-doc?
 system-lines = (system-line, ws trim)+
 system-block = open-brace + ws? + system-lines? + ws? + close-brace
@@ -80,7 +95,7 @@ import-names = (identifier, comma trim)+
 import-block = open-brace + ws? + import-names + ws? + close-brace
 import-file = "import" + ws? ~/ import-block + ws? + "from" + ws? + string + end
 
-declaration = import-file | system | adapter | assembly | data | enum | oneof | scalar | lambda | function
+declaration = import-file | system | agent | adapter | assembly | data | enum | oneof | scalar | const | lambda | function
 declaration-line = docs? + declaration + trailing-doc?
 declaration-lines = (declaration-line, ws trim)+
 file = ws? + declaration-lines + ws?

@@ -4,8 +4,8 @@ system-spec is a definition language for technical systems. You define the data,
 and the connections between them. A renderer will draw the definition as a map that you can
 traverse.
 
-**Status: draft.** The syntax is not final. A parser finds syntax errors. There is no check of
-names and types yet, and no renderer.
+**Status: draft.** The syntax is not final. A checker finds errors in the syntax, the names,
+the ports and the types. There is no renderer yet.
 
 ## The ideas
 
@@ -23,9 +23,10 @@ names and types yet, and no renderer.
 | `on … do …` | The action that a system does when an event occurs. |
 | `embed` | A system that this system contains and manages. |
 | `expose` | Puts a part of an embedded system on the public side. |
+| `const` | A value with a name. |
+| `agent` | Instructions, and the tools that a model can use. |
+| `tool` | A port that is one call, for an agent. An adapter fulfills it. |
 | `assembly` | The adapter that each port gets, for example in production or in a test. |
-
-Agents, instructions and tools come after these words are final.
 
 ## Decisions
 
@@ -46,6 +47,10 @@ Agents, instructions and tools come after these words are final.
     top-level systems.
 13. The fields of an event go to the inputs of the action by name. A name or a type that does not
     match is an error.
+14. A tool is a port. An adapter fulfills it, and an `assembly` connects it.
+15. An agent is not a system, because it is not deterministic. It has only instructions and
+    tools. The tools show the possibilities.
+16. Instructions are constants. A `const` can hold text on many lines between `"""` marks.
 
 ## The draft
 
@@ -59,10 +64,20 @@ clarity-pattern-parser for two parts:
 - **Paths.** `member` is a postfix operator, so `Billing.Payments.Charge` nests to the left.
 - **Types.** `repeated` and `optional` are prefix operators, so they apply to all types.
 
-To run the tests:
+## The checker
 
 ```
 npm install
+npm run check -- examples/billing
+```
+
+The checker finds a name that does not exist, a port that nothing fills, an adapter for the wrong
+port, and an event that does not match its action. If an assembly runs a system, the assembly must
+fill all the ports of that system. This includes the systems that its adapters use.
+
+To run the tests:
+
+```
 npm test
 npm run typecheck
 ```

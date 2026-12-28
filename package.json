@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "check": "vite build --ssr src/cli.ts --logLevel error && node dist/cli.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -17,7 +17,8 @@ path = member | identifier
 # types and to each other. A new modifier is one more alternative.
 repeated-type = "repeated" + ws + type
 optional-type = "optional" + ws + type
-lambda-param = type + (ws + identifier)?
+param-name = ws + identifier
+lambda-param = type + param-name?
 lambda-params = (lambda-param, comma trim)+
 lambda-type = open-paren + ws? + lambda-params? + ws? + close-paren + ws? + returns
 type = repeated-type | optional-type | lambda-type | path
@@ -25,4 +26,4 @@ type = repeated-type | optional-type | lambda-type | path
 returns = "returns" + ws? + open-paren + ws? + type + ws? + close-paren
 param = type + ws + identifier
 params = (param, comma trim)+
-signature = open-paren + ws? + params? + ws? + close-paren + (ws? + returns)?
+signature = open-paren + ws? + params? + ws? + close-paren + ws? + returns?

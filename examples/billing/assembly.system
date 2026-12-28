@@ -1,5 +1,6 @@
 import { Billing } from "./billing.system";
 import { Orders } from "./orders.system";
+import { BillingAssistant, FindUnpaidInvoices, PayWithBilling } from "./assistant.system";
 
 /// A system that we do not own.
 external system Stripe {
@@ -29,6 +30,8 @@ assembly Production {
   Billing.InvoiceStore = PostgresInvoiceStore;
   Billing.Now = SystemClock;
   Orders.Invoicing = BillingInvoicing;
+  BillingAssistant.FindUnpaid = FindUnpaidInvoices;
+  BillingAssistant.PayInvoice = PayWithBilling;
 }
 
 assembly Test {
@@ -36,4 +39,6 @@ assembly Test {
   Billing.InvoiceStore = InMemoryInvoiceStore;
   Billing.Now = FixedClock;
   Orders.Invoicing = BillingInvoicing;
+  BillingAssistant.FindUnpaid = FindUnpaidInvoices;
+  BillingAssistant.PayInvoice = PayWithBilling;
 }

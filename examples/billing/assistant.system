@@ -1,0 +1,21 @@
+import { CustomerId, InvoiceId } from "./shared.system";
+import { Billing } from "./billing.system";
+
+const string AssistantInstructions = """
+You help customers with their invoices.
+Charge a customer only after the customer agrees.
+""";
+
+/// An agent is not deterministic. The tools show what it can do, not what it will do.
+agent BillingAssistant {
+  instructions AssistantInstructions;
+
+  /// Finds the unpaid invoices for a customer.
+  tool FindUnpaid(CustomerId customer) returns (repeated Billing.Invoice);
+
+  /// Charges the customer for an invoice.
+  tool PayInvoice(InvoiceId id) returns (Billing.PayOutcome);
+}
+
+adapter FindUnpaidInvoices fulfills BillingAssistant.FindUnpaid { uses Billing; }
+adapter PayWithBilling fulfills BillingAssistant.PayInvoice { uses Billing; }
