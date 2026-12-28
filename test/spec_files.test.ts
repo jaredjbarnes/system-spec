@@ -119,6 +119,14 @@ it("keeps my changes and tells the reason when a save or a read fails", async ()
   expect(ready(files).files.get(A)?.text).toBe("mine");
 });
 
+it("does not change a file from a different place, and puts it last", async () => {
+  const files = new SpecFiles(new InMemorySource({ "../shared.system": "shared", [A]: "one" }));
+  await files.load();
+  files.edit("../shared.system", "bad");
+  expect([...ready(files).files.keys()]).toEqual([A, "../shared.system"]);
+  expect(ready(files).files.get("../shared.system")?.text).toBe("shared");
+});
+
 it("tells the reason when the first read fails", async () => {
   const source = new InMemorySource({});
   source.failure = "no folder";

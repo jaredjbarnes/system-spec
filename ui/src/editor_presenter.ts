@@ -1,5 +1,6 @@
 import { type IBroadcast, Signal } from "@j13b/state";
 import { type AddableKind, addableKinds, addDeclaration } from "../../src/add";
+import { isBorrowed } from "../../src/link";
 import { symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
 import type { MapPresenter, TextPlace } from "./map_presenter";
@@ -103,15 +104,21 @@ export class EditorPresenter {
   }
 
   private _fileFor(owner: DeclaredSymbol | null): string {
-    return owner == null ? (this._state.get().file ?? FIRST_FILE) : fileOf(owner);
+    if (owner != null) return fileOf(owner);
+    const { file } = this._state.get();
+    if (file != null && !isBorrowed(file)) return file;
+    const state = this._files.stateBroadcast.get();
+    const own = state.kind === "ready" ? [...state.files.keys()].find((name) => !isBorrowed(name)) : undefined;
+    return own ?? FIRST_FILE;
   }
 
   private _readAddable(): void {
     const screen = this._map.screenBroadcast.get();
     if (screen.kind !== "ready") return;
     const broken = new Set(screen.problems.filter((p) => p.code === "syntax").map((p) => p.file));
-    const file = this._fileFor(this._owner());
-    this._addable.set({ addable: addableKinds(this._owner()), blockedBy: broken.has(file) ? file : null });
+    const owner = this._owner();
+    const file = this._fileFor(owner);
+    this._addable.set({ addable: isBorrowed(file) ? [] : addableKinds(owner), blockedBy: broken.has(file) ? file : null });
   }
 
   private _follow(place: TextPlace | null): void {

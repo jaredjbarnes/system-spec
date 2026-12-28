@@ -1,4 +1,5 @@
 import { type IBroadcast, Signal } from "@j13b/state";
+import { isBorrowed } from "../../src/link";
 import type { WriteOutcome } from "../../src/server/spec_folder";
 
 /** Reads and writes the `.system` files. */
@@ -57,7 +58,7 @@ export class SpecFiles {
 
   edit(file: string, text: string): void {
     const current = this._files.get(file);
-    if (current == null || current.text === text) return;
+    if (current == null || current.text === text || isBorrowed(file)) return;
     this._set(file, text, current.saved, current.status === "conflict");
     this._show(null);
   }
@@ -126,7 +127,7 @@ export class SpecFiles {
     for (const [file, current] of this._files) {
       if (!merged.has(file) && current.status !== "saved") merged.set(file, { ...current, saved: null, status: "changed" });
     }
-    this._files = new Map([...merged].sort(([a], [b]) => (a < b ? -1 : 1)));
+    this._files = new Map([...merged].sort(([a], [b]) => Number(isBorrowed(a)) - Number(isBorrowed(b)) || (a < b ? -1 : 1)));
   }
 
   private _set(file: string, text: string, saved: string | null, isConflict: boolean): void {

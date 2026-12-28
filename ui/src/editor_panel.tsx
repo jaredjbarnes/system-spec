@@ -1,7 +1,8 @@
 import { useSignalValue } from "@j13b/react-state";
-import { BodyText, Button, HStack, Input, Option, Select, VStack } from "@j13b/ui";
+import { BodyText, Button, Caption, HStack, Input, Option, Select, VStack } from "@j13b/ui";
 import { useState } from "react";
 import type { Problem } from "../../src/check";
+import { isBorrowed } from "../../src/link";
 import type { NameTable } from "../../src/name_table";
 import type { EditorPresenter } from "./editor_presenter";
 import type { SpecFile, SpecFiles } from "./spec_files";
@@ -35,7 +36,8 @@ export function EditorPanel({ files, editor, names, problems }: EditorPanelProps
             {isNew ? "Remove" : "Undo all"}
           </Button>
         )}
-        {file != null && current?.status !== "conflict" && (
+        {file != null && isBorrowed(file) && <Caption>Read only</Caption>}
+        {file != null && !isBorrowed(file) && current?.status !== "conflict" && (
           <Button size="sm" hierarchy="primary" disabled={current?.status === "saved"} onClick={() => void files.save(file)}>
             {current?.status === "saved" ? "Saved" : "Save"}
           </Button>

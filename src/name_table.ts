@@ -1,3 +1,4 @@
+import type { Link } from "./link";
 import type { Declaration, DeclarationOf, Name, Path, SystemFile, TypeExpression } from "./model";
 
 export interface DeclaredSymbol {
@@ -44,7 +45,7 @@ export class NameTable {
   // The exposures and embeds in progress. A definition that leads back to itself has no target.
   private readonly _inProgress = new Set<object>();
 
-  constructor(files: ReadonlyMap<string, SystemFile>) {
+  constructor(files: ReadonlyMap<string, SystemFile>, link: Link) {
     for (const [file, content] of files) {
       const own = declare(content.declarations, { kind: "file", file });
       this._files.set(file, { own, imported: new Map() });
@@ -52,7 +53,8 @@ export class NameTable {
     for (const [file, content] of files) {
       const { imported } = this._files.get(file)!;
       for (const { from, names } of content.imports) {
-        const source = this._files.get(importTarget(file, from.text));
+        const target = link(from.text, file);
+        const source = target == null ? undefined : this._files.get(target);
         for (const { text } of names) imported.set(text, source?.own.get(text) ?? UNKNOWN);
       }
     }
@@ -142,16 +144,6 @@ export class NameTable {
 /** The type in an embed, without `repeated` and `optional`. */
 export function embeddedType(type: TypeExpression): TypeExpression {
   return type.kind === "repeated" || type.kind === "optional" ? embeddedType(type.of) : type;
-}
-
-/** The file that an import names. Files are paths with `/`, relative to one root. */
-export function importTarget(importer: string, from: string): string {
-  const segments = importer.split("/").slice(0, -1);
-  for (const segment of from.split("/")) {
-    if (segment === "..") segments.pop();
-    else if (segment !== ".") segments.push(segment);
-  }
-  return segments.join("/");
 }
 
 /** The declarations that a declaration contains. */

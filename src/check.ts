@@ -1,9 +1,9 @@
+import { type Link, relativeLink } from "./link";
 import { Conditions, termsOfCall, termsOfData } from "./condition";
 import type { Contract, DeclarationOf, Field, Name, Path, Signature, Span, SystemFile, TypeExpression } from "./model";
 import {
   type DeclaredSymbol,
   embeddedType,
-  importTarget,
   membersOf,
   NameTable,
   type Scope,
@@ -49,11 +49,12 @@ export interface Problem {
 }
 
 /**
- * Checks a group of files. The key is the path of the file, with `/`, relative to one root.
+ * Checks a group of files. The key is the id of the file. `link` finds the file of an import. Without
+ * it, the ids are paths with `/`, relative to one root.
  * Each mistake gives one problem. The problems are in the order of the files and the text.
  */
-export function check(sources: ReadonlyMap<string, string>): Problem[] {
-  return open(sources).problems;
+export function check(sources: ReadonlyMap<string, string>, link: Link = relativeLink): Problem[] {
+  return open(sources, link).problems;
 }
 
 export interface Workspace {
@@ -62,7 +63,7 @@ export interface Workspace {
 }
 
 /** Reads and checks a group of files. The names are available even if there are problems. */
-export function open(sources: ReadonlyMap<string, string>): Workspace {
+export function open(sources: ReadonlyMap<string, string>, link: Link = relativeLink): Workspace {
   const problems: (Problem & { start: number })[] = [];
   const files = new Map<string, SystemFile>();
 
@@ -76,10 +77,10 @@ export function open(sources: ReadonlyMap<string, string>): Workspace {
     else reporterFor(file)("syntax", { start: outcome.index, end: outcome.index }, "The text is not correct here.");
   }
 
-  const names = new NameTable(files);
+  const names = new NameTable(files, link);
   for (const [file, content] of files) {
     const checker = new FileChecker(names, reporterFor(file));
-    checker.checkImports(file, content, sources, files);
+    checker.checkImports(file, content, link, sources, files);
     checker.checkDeclarations(file, content);
   }
 
@@ -113,12 +114,13 @@ class FileChecker {
   checkImports(
     file: string,
     { imports }: SystemFile,
+    link: Link,
     sources: ReadonlyMap<string, string>,
     files: ReadonlyMap<string, SystemFile>,
   ): void {
     for (const { from, names } of imports) {
-      const target = importTarget(file, from.text);
-      if (!sources.has(target)) {
+      const target = link(from.text, file);
+      if (target == null || !sources.has(target)) {
         this._report("unknown-file", from.span, `There is no file "${from.text}".`);
         continue;
       }

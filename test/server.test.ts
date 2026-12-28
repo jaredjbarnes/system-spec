@@ -58,6 +58,17 @@ it("writes a change, and a new file in a new folder", async () => {
   expect(await readFile(join(folder, "more/b.system"), "utf8")).toBe("new");
 });
 
+it("shows a file that the folder imports from a different place, but does not write it", async () => {
+  const text = 'import { Secret } from "../secret.system"; import { X } from "../notes.txt";';
+  await writeFile(join(folder, "b.system"), text);
+  expect(JSON.parse((await send("GET", "/api/files")).text)).toEqual({
+    "a.system": "one",
+    "b.system": text,
+    "../secret.system": "secret",
+  });
+  expect((await put("../secret.system", "bad", "secret")).kind).toBe("refused");
+});
+
 it("does not write when the file is different from the base", async () => {
   expect(await put("a.system", "two", "old")).toEqual({ kind: "conflict" });
   expect(await put("a.system", "two", null)).toEqual({ kind: "conflict" });

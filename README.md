@@ -101,6 +101,32 @@ The command prints an address. Open it in your browser to see the map and the ed
 `.system` files stay in your repository. To find the mistakes in a build, use `npx system-spec check spec`. Its exit code is 1
 if there are errors.
 
+## Use it as a library
+
+The library checks files from any place. You decide how it finds them, with a `FileResolver`:
+
+```ts
+import { type FileResolver, load, open } from "system-spec";
+
+const resolver: FileResolver = {
+  // `specifier` is the text of the import. `importerId` is the id of the file with the import, or
+  // null for an entry. Give null when there is no such file.
+  async resolve(specifier, importerId) {
+    const row = await database.findSpec(specifier, importerId);
+    return row && { id: row.id, text: row.text };
+  },
+};
+
+const { files, link } = await load(["main.system"], resolver); // Follows the imports.
+const { names, problems } = open(files, link);                 // Reads no files.
+```
+
+An id can be any text. Two imports that give the same id mean the same file. `InMemoryResolver` is
+for tests, and `FolderResolver` from `system-spec/node` reads a folder.
+
+The command uses `FolderResolver`. It reads all the files in the folder, and the files that they
+import from other places. The editor shows those other files, but it does not change them.
+
 ## The editor
 
 The panel beside the map shows the details. Select **Edit** to show the text, and **Close** to go
@@ -115,7 +141,8 @@ back to the details. Drag the edge of the panel to change its width.
 - If a file changes in the folder while you have changes to it, the editor asks which text to keep.
   A save does not replace a change that the editor did not show you.
 
-The server accepts connections only from your computer. It writes only `.system` files in the folder.
+The server accepts connections only from your computer. It reads the
+`.system` files that yours import, and it writes only the ones in the folder.
 
 ## The map
 

@@ -5,6 +5,16 @@
   "description": "A definition language for technical systems.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/types/node.d.ts",
+      "default": "./dist/node.js"
+    }
+  },
   "bin": {
     "system-spec": "dist/cli.js"
   },
@@ -16,9 +26,9 @@
   },
   "scripts": {
     "dev": "vite ui",
-    "build": "vite build --ssr src/cli.ts --logLevel error && vite build ui --logLevel error",
+    "build": "vite build --logLevel error && vite build ui --logLevel error && tsc -p tsconfig.types.json && node scripts/fix_types.js",
     "prepare": "npm run build",
-    "check": "vite build --ssr src/cli.ts --emptyOutDir false --logLevel error && node dist/cli.js check",
+    "check": "vite build --emptyOutDir false --logLevel error && node dist/cli.js check",
     "test": "vitest run",
     "typecheck": "tsc"
   },

@@ -143,3 +143,13 @@ it("does not add to a file with a syntax problem", async () => {
   editor.add("port");
   expect(files.stateBroadcast.get()).toMatchObject({ files: new Map([[FILE, { text: broken }]]) });
 });
+
+it("adds no tile to a system from a different place", async () => {
+  const shared = "../shared.system";
+  const { editor, map } = await opened([`${shared}:B`], { [FILE]: TEXT, [shared]: "system B {}" });
+  expect(editor.addableBroadcast.get().addable).toEqual([]);
+  map.open([]);
+  editor.openFile(shared);
+  editor.add("system");
+  expect(editor.stateBroadcast.get().file).toBe(FILE);
+});

@@ -1,6 +1,8 @@
 import { watch } from "node:fs";
 import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { load } from "../load";
+import { FolderResolver } from "./folder_resolver.ts";
 
 export type WriteOutcome =
   | { kind: "saved" }
@@ -8,7 +10,7 @@ export type WriteOutcome =
   | { kind: "conflict" }
   | { kind: "refused"; reason: string };
 
-/** The `.system` files in one folder. It never reads or writes a different file. */
+/** The `.system` files in one folder. It reads the files that they import, but writes only its own. */
 export class SpecFolder {
   readonly root: string;
   private _lastWrite: Promise<unknown> = Promise.resolve();
@@ -17,13 +19,13 @@ export class SpecFolder {
     this.root = resolve(folder);
   }
 
+  /** The files in the folder, and the files that they import from other places. */
   async read(): Promise<Record<string, string>> {
     const paths = (await readdir(this.root, { recursive: true }))
       .filter((path) => path.endsWith(".system") && !path.split(sep).includes("node_modules"))
       .sort();
-    const files = await Promise.all(
-      paths.map(async (path) => [path.split(sep).join("/"), await readFile(join(this.root, path), "utf8")]),
-    );
+    const entries = paths.map((path) => path.split(sep).join("/"));
+    const { files } = await load(entries, new FolderResolver(this.root));
     return Object.fromEntries(files);
   }
 

@@ -5,6 +5,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { useEffect, useRef } from "react";
 import type { Problem } from "../../src/check";
+import { isBorrowed } from "../../src/link";
 import type { NameTable } from "../../src/name_table";
 import { systemSpecLanguage } from "./language";
 import type { TextPlace } from "./map_presenter";
@@ -47,7 +48,7 @@ export function TextEditor(props: TextEditorProps) {
     if (shownFile.current !== file) {
       if (shownFile.current != null) states.current.set(shownFile.current, editor.state);
       shownFile.current = file;
-      editor.setState(states.current.get(file) ?? stateFor(text, latest));
+      editor.setState(states.current.get(file) ?? stateFor(file, text, latest));
     }
     if (editor.state.doc.toString() !== text) {
       editor.dispatch({ changes: difference(editor.state.doc.toString(), text), annotations: fromOutside.of(true) });
@@ -72,7 +73,7 @@ export function TextEditor(props: TextEditorProps) {
   return <div ref={host} className="text-editor" />;
 }
 
-function stateFor(text: string, latest: { current: TextEditorProps }): EditorState {
+function stateFor(file: string, text: string, latest: { current: TextEditorProps }): EditorState {
   return EditorState.create({
     doc: text,
     extensions: [
@@ -87,6 +88,7 @@ function stateFor(text: string, latest: { current: TextEditorProps }): EditorSta
         indentWithTab,
       ]),
       basicSetup,
+      EditorState.readOnly.of(isBorrowed(file)),
       systemSpecLanguage(() => latest.current.names),
       EditorView.contentAttributes.of({ "aria-label": "Text of the file" }),
       EditorView.updateListener.of((update) => {
