@@ -221,16 +221,23 @@ it("opens the file that does not save", async () => {
   expect(unsavedFiles(files.stateBroadcast.get())).toEqual(["b.system"]);
 });
 
-it("draws the arrows of the reactions, and the other arrows only for the selected tile", async () => {
-  const text = `system A { embed B b { Out = Log; Next = Go; } on b.Done do Go; internal action Go() { uses Log; } port Log(); }
-    system B { event Done {} port Out(); port Next(); }`;
+it("draws only the arrows of the selected tile", async () => {
+  const text = `system A { embed B b { Out = Log; Next = Go; } on b.Done do Go; expose b.busy;
+      internal action Go() { uses Log; ensure on == true; } signal bool on; port Log(); }
+    system B { event Done {} signal bool busy; port Out(); port Next(); }`;
   const { map } = await opened([A], { [FILE]: text });
   const arrows = () => ready(map).links.map(({ from, to, kind }) => `${kind} ${from} ${to}`);
-  expect(arrows()).toEqual(["reaction b Go"]);
+  expect(arrows()).toEqual([]);
   map.select("Log");
-  expect(arrows()).toEqual(["reaction b Go", "wire b Log", "use Go Log"]);
+  expect(arrows()).toEqual(["wire b Log", "use Go Log"]);
+  map.select("on");
+  expect(arrows()).toEqual(["change Go on"]);
+  map.select("busy");
+  expect(arrows()).toEqual(["expose b busy"]);
+  map.select("Go");
+  expect(arrows()).toEqual(["reaction b Go", "wire b Go", "use Go Log", "change Go on"]);
   map.select(null);
-  expect(arrows()).toEqual(["reaction b Go"]);
+  expect(arrows()).toEqual([]);
 });
 
 it("selects a tile with the first click, and opens it with the second", async () => {

@@ -50,11 +50,16 @@ html, body, #root { height: 100%; margin: 0; }
 .line { fill: none; stroke: #8391b3; stroke-width: calc(2px * var(--thin, 1)); pointer-events: none; }
 .line-wire { stroke: #ffb27a; }
 .line-use { stroke: #8fc0ff; }
+.line-change { stroke: #5fd9cb; }
+.line-read { stroke: #5fd9cb; stroke-dasharray: 2 5; }
+.line-expose { stroke: #e8d48a; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }
 .arrow-sample { flex: none; }
 .arrow-focus path { fill: #fff; }
 .arrow-use path { fill: #8fc0ff; }
+.arrow-change path, .arrow-read path { fill: #5fd9cb; }
+.arrow-expose path { fill: #e8d48a; }
 .arrow-wire path { fill: #ffb27a; }
 .arrow-reaction path { fill: #c9a5ff; }
 

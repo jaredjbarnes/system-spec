@@ -1,3 +1,4 @@
+import { mentionsOf } from "./mentions";
 import { isEntry, partsUsedBy } from "./check";
 import type { Path } from "./model";
 import { type DeclaredSymbol, fileOf, membersOf, type NameTable } from "./name_table";
@@ -23,8 +24,12 @@ export interface HiveCell {
 export interface HiveLink {
   from: string;
   to: string;
-  /** `use` goes from an action to a port or an action that it calls. */
-  kind: "wire" | "reaction" | "use";
+  /**
+   * `use` goes from an action to a port or an action that it calls. `change` and `read` go from an
+   * action to a name in its contract. `expose` goes from an embedded system to a part that the parent
+   * makes public.
+   */
+  kind: "wire" | "reaction" | "use" | "change" | "read" | "expose";
 }
 
 export interface MapNode {
@@ -180,6 +185,12 @@ export function hiveLinks(names: NameTable, owner: DeclaredSymbol): HiveLink[] {
     if (declaration.kind !== "action") continue;
     const targets = new Set(declaration.contract.uses.map((path) => path.segments[0]!.text));
     for (const to of targets) links.push({ from: name, to, kind: "use" });
+    const { changes, reads } = mentionsOf(declaration.contract, declaration.signature);
+    for (const to of changes) links.push({ from: name, to, kind: "change" });
+    for (const to of reads) links.push({ from: name, to, kind: "read" });
+  }
+  for (const { segments } of owner.declaration.exposures) {
+    if (segments.length > 1) links.push({ from: segments[0]!.text, to: segments.at(-1)!.text, kind: "expose" });
   }
   const cells = new Set(hiveCells(names, owner).map((cell) => cell.name));
   return links.filter((link) => cells.has(link.from) && cells.has(link.to));

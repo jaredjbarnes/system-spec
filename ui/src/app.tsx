@@ -36,7 +36,7 @@ export function App({ files, map, editor }: AppProps) {
               <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
               <AddMenu editor={editor} />
             </HStack>
-            <Legend />
+            <Legend links={isReady ? screen.links : []} />
           </VBody>
           {isReady && (
             <SidePanel files={files} editor={editor} names={screen.names} problems={screen.problems}>
@@ -113,8 +113,11 @@ const LEGEND = [
 
 const ARROW_LEGEND = [
   ["use", "action uses it"],
+  ["change", "action changes it"],
+  ["read", "action reads it"],
   ["wire", "fills a port"],
   ["reaction", "event starts an action"],
+  ["expose", "made public from a part"],
 ] as const;
 
 function ArrowSample({ kind }: { kind: HiveLink["kind"] }) {
@@ -128,7 +131,8 @@ function ArrowSample({ kind }: { kind: HiveLink["kind"] }) {
   );
 }
 
-function Legend() {
+/** The arrows are in the legend only while they are on the map. */
+function Legend({ links }: { links: HiveLink[] }) {
   return (
     <HStack className="legend" width="auto" gap="14px">
       {LEGEND.map(([kind, label]) => (
@@ -139,7 +143,7 @@ function Legend() {
           <Caption>{label}</Caption>
         </HStack>
       ))}
-      {ARROW_LEGEND.map(([kind, label]) => (
+      {ARROW_LEGEND.filter(([kind]) => links.some((link) => link.kind === kind)).map(([kind, label]) => (
         <HStack key={kind} width="auto" gap="6px" vAlign="center">
           <ArrowSample kind={kind} />
           <Caption>{label}</Caption>

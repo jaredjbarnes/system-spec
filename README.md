@@ -115,7 +115,7 @@ an editor changes the text.
 44. `setting int32 limit = 5;` has a default. An assembly can change it: `Billing.limit = 9;`. A
     parent can change it too, with a value, a `const` or a setting of its own.
 45. `uses Payments.Charge;` in an action is a list with no order. The language does not show the steps
-    of an action. Select an action on the map to see lines to the things that it uses.
+    of an action. Click an action on the map to see lines to the things that it uses.
 46. A system can embed itself, if the embed is `repeated` or `optional`. This makes a tree.
 
 ## The draft
@@ -197,9 +197,13 @@ The server accepts connections only from your computer. It reads the
 - Go into data to see its fields, the data around it and its states. The arrows are the actions that
   move it from one state to the next. A dashed red arrow is a failure.
 - The map can change the order of the connected ports, so fewer lines cross.
-- An orange line shows what fills a port of an embedded system. A dashed line shows a reaction.
-- A blue line goes from an action to a thing that it uses.
-- The dashed lines are always there. Click a tile to see its blue and orange lines.
+- Click a tile to see its arrows, and the legend then explains their colors:
+  - Blue: an action uses a port or an action.
+  - Teal: an action changes a signal or data. If the line has dots, the action only reads it. This
+    comes from the contract of the action.
+  - Orange: a thing fills a port of an embedded system.
+  - Purple: an event starts an action.
+  - Yellow: the parent makes a part of an embedded system public.
 
 ## The grammar
 

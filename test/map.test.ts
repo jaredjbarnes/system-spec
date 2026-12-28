@@ -87,6 +87,7 @@ describe("a hive", () => {
       { from: "checkout", to: "Close", kind: "reaction" },
       { from: "checkout", to: "cart", kind: "wire" },
       { from: "checkout", to: "Bills", kind: "wire" },
+      { from: "checkout", to: "Submit", kind: "expose" },
     ]);
   });
 });
@@ -213,5 +214,22 @@ it("tells the failure of an id that nothing has", () => {
   expect(detailsOf(inner, sources, go.symbol).exits).toEqual([
     { failure: "Lost", when: ["nothing has this id"] },
     { failure: "No", when: ["n < 1"] },
+  ]);
+});
+
+it("links an action to the signals, data and settings in its contract", () => {
+  const { names: inner } = open(new Map([["a.system", `system S {
+    data No {} data Job { key string id; int32 size; } enum Work { IDLE, BUSY, JAM }
+    signal Work work starts IDLE; signal bool muted starts false; signal int32 count starts 0; setting int32 most = 9;
+    function Cost(int32 n) returns (int32);
+    action Go(string id, int32 count) returns (Job) fails (No) {
+      refuse No when Cost(count) > most or Job[id] is missing;
+      during work is BUSY;
+      ensure work is JAM after No;
+      ensure result.size == 1;
+      ensure Job[id].size == 1 when not muted;
+    } }`]]));
+  expect(hiveLinks(inner, symbolAt(inner, ["a.system:S"])!).map(({ from, kind, to }) => `${from} ${kind} ${to}`).sort()).toEqual([
+    "Go change Job", "Go change work", "Go read Cost", "Go read most", "Go read muted",
   ]);
 });

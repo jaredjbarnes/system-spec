@@ -27,6 +27,7 @@ export type Screen =
       selected: string | null;
       /** True if one more click on the selected tile opens it. */
       canOpen: boolean;
+      /** The arrows of the selected tile. All the arrows together would hide the map. */
       links: HiveLink[];
       details: Details | null;
     };
@@ -56,14 +57,6 @@ function tilesOf(names: Workspace["names"], address: Address, owner: DeclaredSym
   const beside = (side: "left" | "right", items: typeof left) =>
     items.map(({ id, symbol, address: opens }) => ({ name: neighborName(side, id), symbol, opens }));
   return [...cells, ...beside("left", left), ...beside("right", right)];
-}
-
-/**
- * The arrows to draw. A reaction shows what occurs in the system, so its arrow is always there. The
- * other arrows are many, and they hide the map. The map draws these only for the selected tile.
- */
-function linksOf(links: HiveLink[], selected: string | null): HiveLink[] {
-  return links.filter(({ from, to, kind }) => kind === "reaction" || from === selected || to === selected);
 }
 
 /** A position in the text of a file. */
@@ -205,7 +198,7 @@ export class MapPresenter {
       address,
       selected: selected?.name ?? null,
       canOpen: selected?.opens != null,
-      links: owner == null ? [] : linksOf(hiveLinks(names, owner), selected?.name ?? null),
+      links: owner == null ? [] : hiveLinks(names, owner).filter(({ from, to }) => [from, to].includes(this._selected ?? "")),
       // On the full map the details would move the map, and the next click would not hit the same tile.
       details: owner == null || this._shown == null ? null : detailsOf(names, this._sources, this._shown),
     });
