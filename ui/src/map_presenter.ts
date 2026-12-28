@@ -1,7 +1,7 @@
 import { type IBroadcast, type ISubscription, Signal } from "@j13b/state";
 import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
-import { type Address, hiveCells, symbolAt } from "../../src/map";
+import { type Address, addressOf, hiveCells, levelsOf, renamedAddress, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
 import { Camera } from "./camera";
 import type { FilesState, SpecFiles } from "./spec_files";
@@ -10,6 +10,8 @@ import type { FilesState, SpecFiles } from "./spec_files";
 export interface PlacePort {
   read(): Address;
   go(address: Address): void;
+  /** Changes the current address, and adds no step to the history. */
+  replace(address: Address): void;
   /** Calls back when the user moves back or forward. Returns a function that stops this. */
   onMove(callback: () => void): () => void;
 }
@@ -34,6 +36,12 @@ export interface TextPlace {
   end?: number;
 }
 
+/** An address, and the names that were possible in it when it had a target. */
+interface KnownAddress {
+  address: Address;
+  levels: string[][];
+}
+
 /** Holds the place on the map and the selected cell. */
 export class MapPresenter {
   private readonly _screen = new Signal<Screen>({ kind: "loading" });
@@ -47,6 +55,8 @@ export class MapPresenter {
   private _selected: string | null = null;
   /** The cells at the last drawing. They find a selected cell again after a person renames it. */
   private _cellNames: string[] = [];
+  /** The current place, and the address of the declaration in it. They find it again after a new name. */
+  private _known: { place: KnownAddress; declaration: KnownAddress } | null = null;
   private _hasFocus = false;
   private _shown: DeclaredSymbol | null = null;
   private readonly _subscription: ISubscription<FilesState>;
@@ -119,6 +129,7 @@ export class MapPresenter {
 
   private _move(address: Address): void {
     this._address = address;
+    this._known = null;
     this._selected = null;
     this._cellNames = [];
     this._show();
@@ -128,10 +139,7 @@ export class MapPresenter {
   private _show(): void {
     if (this._workspace == null) return;
     const { names, problems } = this._workspace;
-    // An edit can remove the system on the screen. The nearest parent that exists replaces it.
-    let address = this._address;
-    while (address.length > 0 && symbolAt(names, address) == null) address = address.slice(0, -1);
-
+    const address = this._find(names);
     const owner = symbolAt(names, address);
     const cells = owner == null ? [] : hiveCells(names, owner);
     const cellNames = cells.map((c) => c.name);
@@ -149,6 +157,42 @@ export class MapPresenter {
       selected: cell?.name ?? null,
       details: this._shown && detailsOf(names, this._sources, this._shown),
     });
+  }
+
+  /** The address to show. An edit can rename or remove the system on the screen. */
+  private _find(names: Workspace["names"]): Address {
+    if (this._known != null && symbolAt(names, this._address) == null) {
+      const { place, declaration } = this._known;
+      const renamed = renamedAddress(names, place.address, place.levels);
+      if (renamed != null) this._rename(renamed);
+      else {
+        // An embed can still have the old name of its system. The screen shows the system by itself
+        // until the person corrects the embed. Then the address has a target again.
+        const alone = renamedAddress(names, declaration.address, declaration.levels);
+        if (alone != null) return alone;
+      }
+    }
+    const owner = symbolAt(names, this._address);
+    if (owner != null) {
+      const know = (address: Address) => ({ address, levels: levelsOf(names, address) });
+      this._known = { place: know(this._address), declaration: know(addressOf(owner)) };
+      return this._address;
+    }
+    // The nearest parent that exists replaces a system that is not there.
+    let address = this._address;
+    while (address.length > 0 && symbolAt(names, address) == null) address = address.slice(0, -1);
+    return address;
+  }
+
+  private _rename(address: Address): void {
+    const before = this._address.join("/");
+    for (const [place, camera] of [...this._cameras]) {
+      if (place !== before && !place.startsWith(`${before}/`)) continue;
+      this._cameras.delete(place);
+      this._cameras.set(address.join("/") + place.slice(before.length), camera);
+    }
+    this._address = address;
+    this._place.replace(address);
   }
 
   private _sendFocus(): void {

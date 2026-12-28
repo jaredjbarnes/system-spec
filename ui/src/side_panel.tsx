@@ -5,7 +5,7 @@ import type { Problem } from "../../src/check";
 import type { NameTable } from "../../src/name_table";
 import { EditorPanel } from "./editor_panel";
 import type { EditorPresenter } from "./editor_presenter";
-import type { SpecFiles } from "./spec_files";
+import { type SpecFiles, unsavedFiles } from "./spec_files";
 
 const START_WIDTH = 440;
 const MIN_WIDTH = 320;
@@ -29,7 +29,8 @@ export function SidePanel({ files, editor, names, problems, children }: SidePane
   const list = <Problems problems={problems} files={files} editor={editor} />;
   return (
     <>
-      <HStack className="panel-bar" width="auto">
+      <HStack className="panel-bar" width="auto" gap="8px" vAlign="center">
+        {!isEditing && <Unsaved files={files} editor={editor} />}
         <Button size="sm" hierarchy="secondary" onClick={() => (isEditing ? editor.close() : editor.open())}>
           {isEditing ? "Close" : "Edit"}
         </Button>
@@ -48,6 +49,22 @@ export function SidePanel({ files, editor, names, problems, children }: SidePane
           </VBody>
         )}
       </SidebarEnd>
+    </>
+  );
+}
+
+/** The editor shows its own changes. When it is closed, this shows that they are still here. */
+function Unsaved({ files, editor }: { files: SpecFiles; editor: EditorPresenter }) {
+  const unsaved = unsavedFiles(useSignalValue(files.stateBroadcast));
+  if (unsaved.length === 0) return null;
+  return (
+    <>
+      <Caption className="unsaved" title={unsaved.join("\n")}>
+        {unsaved.length === 1 ? "1 file is not saved" : `${unsaved.length} files are not saved`}
+      </Caption>
+      <Button size="sm" hierarchy="primary" onClick={() => void editor.saveAll()}>
+        {unsaved.length === 1 ? "Save" : "Save all"}
+      </Button>
     </>
   );
 }

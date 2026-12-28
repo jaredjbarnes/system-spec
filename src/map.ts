@@ -116,6 +116,33 @@ export function symbolAt(names: NameTable, address: Address): DeclaredSymbol | n
   return symbol;
 }
 
+/** The names that each part of an address can have. The first part is a declaration in a file. */
+export function levelsOf(names: NameTable, address: Address): string[][] {
+  return address.map((_, i) => {
+    const owner = symbolAt(names, address.slice(0, i));
+    return owner == null ? (i === 0 ? declared(names).map(rootId) : []) : [...owner.members.keys()];
+  });
+}
+
+/**
+ * Finds a place again after a person renames a part of its address. `before` has the levels from
+ * when the address had a target. One name that goes while one name comes is a new name. All other
+ * changes are not clear, so the result is null.
+ */
+export function renamedAddress(names: NameTable, address: Address, before: readonly string[][]): Address | null {
+  let found: Address = [];
+  for (const [i, name] of address.entries()) {
+    const now = levelsOf(names, [...found, name])[i]!;
+    const old = before[i] ?? [];
+    const gone = old.filter((item) => !now.includes(item));
+    const come = now.filter((item) => !old.includes(item));
+    if (now.includes(name)) found = [...found, name];
+    else if (gone.length === 1 && gone[0] === name && come.length === 1) found = [...found, come[0]!];
+    else return null;
+  }
+  return symbolAt(names, found) == null ? null : found;
+}
+
 export function hiveCells(names: NameTable, owner: DeclaredSymbol): HiveCell[] {
   const cell = (name: string, symbol: DeclaredSymbol): HiveCell => ({
     name,

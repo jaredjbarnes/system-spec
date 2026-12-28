@@ -33,6 +33,8 @@ async function answer<T>(request: Promise<Response>): Promise<T> {
   return (await response.json()) as T;
 }
 
+const hashOf = (address: Address) => `#/${address.map(encodeURIComponent).join("/")}`;
+
 /** Keeps the address in the hash of the URL, so back, forward and links work. */
 export class HashPlace implements PlacePort {
   read(): Address {
@@ -40,7 +42,11 @@ export class HashPlace implements PlacePort {
   }
 
   go(address: Address): void {
-    history.pushState(null, "", `#/${address.map(encodeURIComponent).join("/")}`);
+    history.pushState(null, "", hashOf(address));
+  }
+
+  replace(address: Address): void {
+    history.replaceState(null, "", hashOf(address));
   }
 
   onMove(callback: () => void): () => void {

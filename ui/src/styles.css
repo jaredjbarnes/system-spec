@@ -93,6 +93,7 @@ html, body, #root { height: 100%; margin: 0; }
 .add-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #e8ecf6; font: 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
 .add-item:hover, .add-item:focus-visible { background: #ffffff14; outline: none; }
 .panel-bar { position: absolute; top: 0; right: 0; z-index: 2; height: 44px; padding: 0 12px; }
+.unsaved { color: #ffb27a; white-space: nowrap; }
 .side-panel { position: relative; overflow: hidden; flex: none; }
 .side-panel.is-closed { visibility: hidden; border: 0; }
 .panel-layer { position: absolute; inset: 44px 0 0 auto; height: auto; }

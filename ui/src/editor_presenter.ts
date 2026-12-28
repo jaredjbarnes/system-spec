@@ -4,7 +4,7 @@ import { isBorrowed } from "../../src/link";
 import { symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
 import type { MapPresenter, TextPlace } from "./map_presenter";
-import type { SpecFiles } from "./spec_files";
+import { type SpecFiles, unsavedFiles } from "./spec_files";
 
 export interface EditorState {
   isOpen: boolean;
@@ -90,6 +90,16 @@ export class EditorPresenter {
     const file = trimmed.endsWith(".system") ? trimmed : `${trimmed}.system`;
     this._files.create(file);
     this.goTo({ file, index: 0 });
+  }
+
+  /** Saves each file with changes. A file that does not save opens, so the person sees the reason. */
+  async saveAll(): Promise<void> {
+    for (const file of unsavedFiles(this._files.stateBroadcast.get())) {
+      await this._files.save(file);
+      if (!unsavedFiles(this._files.stateBroadcast.get()).includes(file)) continue;
+      this.goTo({ file, index: 0 });
+      return;
+    }
   }
 
   dispose(): void {

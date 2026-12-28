@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Address } from "../src/map";
 import { EditorPresenter } from "../ui/src/editor_presenter";
 import { MapPresenter, type Screen } from "../ui/src/map_presenter";
-import { SpecFiles } from "../ui/src/spec_files";
+import { SpecFiles, unsavedFiles } from "../ui/src/spec_files";
 import { InMemoryPlace, InMemorySource } from "./fakes";
 
 const FILE = "a.system";
@@ -160,4 +160,63 @@ it("keeps the zoom of each place", async () => {
   map.cameraAt([A]).zoomBy(2);
   expect(map.cameraAt([A, "b"]).viewBroadcast.get().zoom).toBe(1);
   expect(map.cameraAt([A]).viewBroadcast.get().zoom).toBe(2);
+});
+
+it("follows a system while a person writes a new name, with its zoom and no new step in the history", async () => {
+  const { map, files, place } = await opened();
+  map.open([A]);
+  map.cameraAt([A]).setBox({ left: 0, top: 0, width: 1000, height: 1000 });
+  map.cameraAt([A]).zoomBy(2);
+  for (const name of ["Ab", "", "Shop"]) files.edit(FILE, TEXT.replace("system A", `system ${name}`));
+  const shop = ["a.system:Shop"];
+  expect(ready(map).address).toEqual(shop);
+  expect(place.history).toEqual([[], shop]);
+  expect(map.cameraAt(shop).viewBroadcast.get().zoom).toBe(2);
+});
+
+it("follows an embed, and data in an embedded system, to a new name", async () => {
+  const text = "system A { embed B b; } system B { data D {} }";
+  const { map, files } = await opened([A, "b", "D"], { [FILE]: text });
+  files.edit(FILE, text.replace("embed B b", "embed B part"));
+  expect(ready(map).address).toEqual([A, "part", "D"]);
+  files.edit(FILE, text.replace("embed B b", "embed B part").replace("data D", "data E"));
+  expect(ready(map).address).toEqual([A, "part", "E"]);
+});
+
+it("shows an embedded system by itself while its embed has the old name", async () => {
+  const { map, files, place } = await opened([A, "b"]);
+  const renamed = TEXT.replace("system B", "system Bank");
+  files.edit(FILE, renamed);
+  expect(ready(map).address).toEqual(["a.system:Bank"]);
+  files.edit(FILE, renamed.replace("embed B b", "embed Bank b"));
+  expect(ready(map).address).toEqual([A, "b"]);
+  expect(place.history).toEqual([[A, "b"]]);
+});
+
+it("does not guess when more than one name changes", async () => {
+  const { map, files } = await opened([A]);
+  files.edit(FILE, "system C {} system D {}");
+  expect(ready(map).address).toEqual([]);
+});
+
+it("saves all the files while the editor is closed", async () => {
+  const { files, editor } = await opened([], { [FILE]: TEXT, "b.system": "system Other {}" });
+  files.edit(FILE, "system A {}");
+  files.edit("b.system", "system New {}");
+  expect(unsavedFiles(files.stateBroadcast.get())).toEqual([FILE, "b.system"]);
+  await editor.saveAll();
+  expect(unsavedFiles(files.stateBroadcast.get())).toEqual([]);
+  expect(editor.stateBroadcast.get().isOpen).toBe(false);
+});
+
+it("opens the file that does not save", async () => {
+  const source = new InMemorySource({ [FILE]: TEXT, "b.system": "system Other {}" });
+  const files = new SpecFiles(source);
+  const editor = new EditorPresenter(files, new MapPresenter(files, new InMemoryPlace()));
+  await files.load();
+  files.edit("b.system", "system New {}");
+  source.files.set("b.system", "system Changed {}");
+  await editor.saveAll();
+  expect(editor.stateBroadcast.get()).toMatchObject({ isOpen: true, file: "b.system" });
+  expect(unsavedFiles(files.stateBroadcast.get())).toEqual(["b.system"]);
 });

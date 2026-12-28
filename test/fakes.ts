@@ -63,6 +63,10 @@ export class InMemoryPlace implements PlacePort {
     this.history.push(address);
   }
 
+  replace(address: Address): void {
+    this.history[this.history.length - 1] = address;
+  }
+
   back(): void {
     this.history.pop();
     this._moved();

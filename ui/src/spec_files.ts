@@ -25,6 +25,11 @@ export type FilesState =
   | { kind: "failed"; message: string }
   | { kind: "ready"; files: ReadonlyMap<string, SpecFile>; message: string | null };
 
+/** The files with changes that are not in the folder. */
+export function unsavedFiles(state: FilesState): string[] {
+  return state.kind === "ready" ? [...state.files].filter(([, { status }]) => status !== "saved").map(([file]) => file) : [];
+}
+
 /** Holds the text of the files, and the changes that are not saved. */
 export class SpecFiles {
   private readonly _state = new Signal<FilesState>({ kind: "loading" });
