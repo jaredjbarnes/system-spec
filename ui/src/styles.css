@@ -11,14 +11,18 @@
 html, body, #root { height: 100%; margin: 0; }
 .app { height: 100vh; }
 .map-area { position: relative; min-width: 0; }
-.map { position: absolute; inset: 0 0 40px; width: 100%; height: calc(100% - 40px); }
+.map { position: absolute; inset: 0 0 40px; width: 100%; height: calc(100% - 40px); outline: none; touch-action: none; user-select: none; }
+.map.is-zoomed { cursor: grab; }
+.map.is-zoomed:active { cursor: grabbing; }
+.zoom-controls { position: absolute; right: 16px; bottom: 8px; }
 
-.outline { fill: #171c2b; stroke: #6d7894; stroke-width: 2; }
+/* `--thin` makes lines grow less than the map does. */
+.outline { fill: #171c2b; stroke: #6d7894; stroke-width: calc(2px * var(--thin, 1)); }
 .outline-agent { stroke: #c678dd; }
 .outline-api { stroke: #56a8f5; }
 .outline.is-external { stroke-dasharray: 8 6; }
 
-.cell { fill: #55607c; stroke: #0f1320; stroke-width: 1; }
+.cell { fill: #55607c; stroke: #0f1320; stroke-width: calc(1px * var(--thin, 1)); }
 .cell.is-empty { fill: #ffffff08; stroke: #ffffff14; }
 .cell-data, .cell-enum, .cell-oneof, .cell-scalar, .cell-const { fill: var(--spec-data); }
 .cell-action { fill: var(--spec-action); }
@@ -40,7 +44,7 @@ html, body, #root { height: 100%; margin: 0; }
 .door-label { fill: #e8ecf6; font: 600 17px system-ui, sans-serif; }
 .door-tag { fill: #9aa5bf; font: 12px system-ui, sans-serif; }
 
-.line { fill: none; stroke: #8391b3; stroke-width: 2; pointer-events: none; }
+.line { fill: none; stroke: #8391b3; stroke-width: calc(2px * var(--thin, 1)); pointer-events: none; }
 .line-wire { stroke: #ffb27a; }
 .line-reaction { stroke: #c9a5ff; stroke-dasharray: 6 4; }
 .arrow path { fill: #8391b3; }

@@ -1,10 +1,11 @@
 import { type HiveCell, hiveCells } from "../../src/map";
 import type { DeclaredSymbol, NameTable } from "../../src/name_table";
+import { useCloseness } from "./canvas";
 import { type Honeycomb, hexagon, honeycomb, labelSize, nameLines, type Point } from "./layout";
 
-/** Cells smaller than this have no text. */
+/** Cells that look smaller than this have no text. */
 const MIN_LABEL_RADIUS = 24;
-/** Hives with cells smaller than this do not show their parts. This also stops the recursion. */
+/** Hives with cells that look smaller than this do not show their parts. This also stops the recursion. */
 const MIN_CELL_RADIUS = 1.5;
 
 export interface CellHandlers {
@@ -23,8 +24,9 @@ export function HiveView(props: {
   handlers?: CellHandlers;
 }) {
   const { names, owner, center, radius, handlers } = props;
+  const closeness = useCloseness();
   const comb = honeycomb(props.cells ?? hiveCells(names, owner), center, radius);
-  if (comb.cellRadius < MIN_CELL_RADIUS) return <Outline owner={owner} comb={comb} />;
+  if (comb.cellRadius * closeness < MIN_CELL_RADIUS) return <Outline owner={owner} comb={comb} />;
   return (
     <g>
       <Outline owner={owner} comb={comb} />
@@ -57,11 +59,12 @@ function CellView(props: {
   handlers?: CellHandlers;
 }) {
   const { names, cell, center, radius, handlers } = props;
+  const closeness = useCloseness();
   const body = (
     <>
       <polygon className={`cell cell-${cell.kind}`} points={hexagon(center, radius, "flat")} />
       {cell.inner && <HiveView names={names} owner={cell.inner} center={center} radius={radius * 0.74} />}
-      {radius >= MIN_LABEL_RADIUS && <CellLabel name={cell.name} center={center} radius={radius} over={cell.inner != null} />}
+      {radius * closeness >= MIN_LABEL_RADIUS && <CellLabel name={cell.name} center={center} radius={radius} over={cell.inner != null} />}
     </>
   );
   if (handlers == null) return <g>{body}</g>;
@@ -89,7 +92,7 @@ function CellLabel(props: { name: string; center: Point; radius: number; over: b
   return (
     <text className={`cell-label${over ? " is-over" : ""}`} textAnchor="middle" fontSize={size}>
       {lines.map((line, i) => (
-        <tspan key={line} x={center.x} y={center.y + 4 + (i - (lines.length - 1) / 2) * lineHeight}>
+        <tspan key={line} x={center.x} y={center.y + size * 0.35 + (i - (lines.length - 1) / 2) * lineHeight}>
           {line}
         </tspan>
       ))}

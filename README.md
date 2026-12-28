@@ -146,6 +146,11 @@ The server accepts connections only from your computer. It reads the
 
 ## The map
 
+- Scroll or pinch to zoom at the pointer, the same as on a street map. You can also use the **+**,
+  **−** and **Fit** buttons.
+- Drag to move the map. The names of small cells appear when you zoom in.
+- When the map has the focus, use the `+`, `-`, `0` and arrow keys.
+- Each place keeps its zoom. When you go back, you see the same part of it.
 - **Left:** actions. **Right:** ports, tools and endpoints. **Top:** events. **Bottom:** signals.
 - **Inside:** embedded systems, data and functions.
 - Click a system to go into it. Click a cell to see its text and its adapters.

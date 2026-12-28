@@ -353,5 +353,5 @@ export function nameLines(name: string, maxLength = 11): string[] {
 /** The size of the text, so the longest line fits in a flat-top cell. A letter is 0.6 of the size. */
 export function labelSize(lines: readonly string[], cellRadius: number): number {
   const longest = Math.max(...lines.map((line) => line.length));
-  return Math.min(11.5, (cellRadius * 1.7) / (longest * 0.6));
+  return Math.min(11.5, cellRadius * 0.36, (cellRadius * 1.7) / (longest * 0.6));
 }

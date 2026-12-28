@@ -153,3 +153,11 @@ it("adds no tile to a system from a different place", async () => {
   editor.add("system");
   expect(editor.stateBroadcast.get().file).toBe(FILE);
 });
+
+it("keeps the zoom of each place", async () => {
+  const { map } = await opened([A]);
+  map.cameraAt([A]).setBox({ left: 0, top: 0, width: 1000, height: 1000 });
+  map.cameraAt([A]).zoomBy(2);
+  expect(map.cameraAt([A, "b"]).viewBroadcast.get().zoom).toBe(1);
+  expect(map.cameraAt([A]).viewBroadcast.get().zoom).toBe(2);
+});

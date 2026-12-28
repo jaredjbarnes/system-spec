@@ -1,4 +1,5 @@
 import { type DataLink, dataDiagram } from "../../src/data";
+import type { Address } from "../../src/map";
 import type { DeclaredSymbol, NameTable } from "../../src/name_table";
 import { Canvas, Line } from "./canvas";
 import type { Point } from "./layout";
@@ -15,7 +16,8 @@ const STATE_WIDTH = 116;
 const STATE_HEIGHT = 40;
 
 /** Draws data: its fields, the data around it, and the states that actions move it through. */
-export function DataView({ names, data, presenter }: { names: NameTable; data: DeclaredSymbol; presenter: MapPresenter }) {
+export function DataView(props: { names: NameTable; data: DeclaredSymbol; address: Address; presenter: MapPresenter }) {
+  const { names, data, address, presenter } = props;
   const { rows, usedBy, states, moves } = dataDiagram(names, data);
   const nameWidth = Math.max(0, ...rows.map((row) => row.name.length)) * LETTER;
   const typeWidth = Math.max(0, ...rows.map((row) => row.type.length)) * LETTER;
@@ -45,7 +47,7 @@ export function DataView({ names, data, presenter }: { names: NameTable; data: D
   }
 
   return (
-    <Canvas points={corners} margin={50}>
+    <Canvas camera={presenter.cameraAt(address)} points={corners} margin={50}>
       {usedBy.map((user) => (
         <Line key={user.address.join("/")} points={[{ x: userAt(user).x + pillWidth(user), y: userAt(user).y }, { x: 0, y: HEAD / 2 }]} />
       ))}

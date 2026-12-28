@@ -3,6 +3,7 @@ import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
 import { type Address, hiveCells, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
+import { Camera } from "./camera";
 import type { FilesState, SpecFiles } from "./spec_files";
 
 /** Keeps the address, for example in the browser history. */
@@ -39,6 +40,7 @@ export class MapPresenter {
   private readonly _focus = new Signal<TextPlace | null>(null);
   /** The newest text of each file that has no syntax problem. */
   private readonly _correct = new Map<string, string>();
+  private readonly _cameras = new Map<string, Camera>();
   private _sources: ReadonlyMap<string, string> = new Map();
   private _workspace: Workspace | null = null;
   private _address: Address;
@@ -69,6 +71,14 @@ export class MapPresenter {
     return this._focus.broadcast;
   }
 
+  /** Each place keeps its camera, so a person who goes back sees the same part of it. */
+  cameraAt(address: Address): Camera {
+    const place = address.join("/");
+    const camera = this._cameras.get(place) ?? new Camera();
+    this._cameras.set(place, camera);
+    return camera;
+  }
+
   open(address: Address): void {
     this._place.go(address);
     this._move(address);
@@ -85,6 +95,7 @@ export class MapPresenter {
     this._stop();
     this._screen.dispose();
     this._focus.dispose();
+    for (const camera of this._cameras.values()) camera.dispose();
   }
 
   private _read(state: FilesState): void {

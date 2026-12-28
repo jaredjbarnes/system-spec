@@ -49,7 +49,7 @@ export function FullMapView({ names, presenter }: ViewProps) {
     return shift(comb.cells.find((place) => place.cell?.name === entry)!.center, comb.cellRadius);
   };
   return (
-    <Canvas points={[...nodes.flatMap((node) => around(node.center, NODE_RADIUS + 36, NODE_RADIUS + 76)), ...edges.flatMap((edge) => edge.via)]} margin={16}>
+    <Canvas camera={presenter.cameraAt([])} points={[...nodes.flatMap((node) => around(node.center, NODE_RADIUS + 36, NODE_RADIUS + 76)), ...edges.flatMap((edge) => edge.via)]} margin={16}>
       {edges.map((edge) => (
         <Line
           key={`${edge.from}.${edge.entry} ${edge.to}`}
@@ -100,7 +100,7 @@ export function SystemView(props: ViewProps & { address: Address; selected: stri
   };
 
   return (
-    <Canvas points={[...around(center, reach), ...[...places.values()].flatMap((place) => around(place, NEIGHBOR_RADIUS + 24, NEIGHBOR_RADIUS + 52))]} margin={16}>
+    <Canvas camera={presenter.cameraAt(address)} points={[...around(center, reach), ...[...places.values()].flatMap((place) => around(place, NEIGHBOR_RADIUS + 24, NEIGHBOR_RADIUS + 52))]} margin={16}>
       {neighbors.left.map((item) => (
         <Line key={item.id} points={[shift(places.get(`left:${item.id}`)!, NEIGHBOR_RADIUS + 12), { x: -reach, y: 0 }]} />
       ))}

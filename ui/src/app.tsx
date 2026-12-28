@@ -31,7 +31,7 @@ export function App({ files, map, editor }: AppProps) {
             {isReady && screen.names.files().length === 0 && (
               <BodyText className="map-message">This folder has no .system files. Select Add to make the first one.</BodyText>
             )}
-            {isReady && <Place names={screen.names} presenter={map} address={screen.address} selected={screen.selected} />}
+            {isReady && <Place key={screen.address.join("/")} names={screen.names} presenter={map} address={screen.address} selected={screen.selected} />}
             <HStack className="breadcrumb" width="auto" gap="4px" vAlign="center">
               <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
               <AddMenu editor={editor} />
@@ -53,7 +53,7 @@ export function App({ files, map, editor }: AppProps) {
 function Place(props: { names: NameTable; presenter: MapPresenter; address: Address; selected: string | null }) {
   const symbol = symbolAt(props.names, props.address);
   if (symbol == null) return <FullMapView names={props.names} presenter={props.presenter} />;
-  if (isData(symbol)) return <DataView names={props.names} presenter={props.presenter} data={symbol} />;
+  if (isData(symbol)) return <DataView {...props} data={symbol} />;
   return <SystemView {...props} />;
 }
 
