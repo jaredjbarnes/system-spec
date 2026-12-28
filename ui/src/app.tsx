@@ -5,6 +5,7 @@ import type { Details } from "../../src/details";
 import { type Address, type HiveLink, isData, symbolAt } from "../../src/map";
 import type { NameTable } from "../../src/name_table";
 import { AddMenu } from "./add_menu";
+import type { ExtraArrow } from "./arrows";
 import { DataView } from "./data_view";
 import type { EditorPresenter } from "./editor_presenter";
 import type { MapPresenter } from "./map_presenter";
@@ -35,11 +36,13 @@ export function App({ files, map, editor }: AppProps) {
             <HStack className="breadcrumb" width="auto" gap="4px" vAlign="center">
               <Breadcrumb address={isReady ? screen.address : []} presenter={map} />
               <AddMenu editor={editor} />
-              {isReady && screen.arrows.hasMore && (
-                <Button size="sm" hierarchy="secondary" aria-pressed={screen.showsAllArrows} onClick={() => map.toggleAllArrows()}>
-                  {screen.showsAllArrows ? "Show fewer arrows" : "Show all arrows"}
-                </Button>
-              )}
+              {isReady &&
+                screen.arrows.extras.map(({ kind, isShown }) => (
+                  <Button key={kind} size="sm" hierarchy="secondary" title={ARROWS[kind].meaning} aria-pressed={isShown} onClick={() => map.toggleArrows(kind)}>
+                    <ArrowSample kind={kind} />
+                    {`${isShown ? "Hide" : "Show"} ${ARROWS[kind].name}`}
+                  </Button>
+                ))}
             </HStack>
             <Legend />
           </VBody>
@@ -116,6 +119,22 @@ const LEGEND = [
   ["function", "function, lambda"],
 ] as const;
 
+const ARROWS: Record<ExtraArrow, { name: string; meaning: string }> = {
+  use: { name: "calls", meaning: "From an action to the things that it uses" },
+  wire: { name: "wiring", meaning: "From an embedded system to the things that fill its ports" },
+};
+
+function ArrowSample({ kind }: { kind: HiveLink["kind"] }) {
+  return (
+    <svg className="arrow-sample" width="22" height="10" viewBox="0 0 22 10" aria-hidden="true">
+      <path className={`line line-${kind}`} d="M1,5 L15,5" />
+      <g className={`arrow-${kind}`}>
+        <path d="M14,1 L22,5 L14,9 z" />
+      </g>
+    </svg>
+  );
+}
+
 function Legend() {
   return (
     <HStack className="legend" width="auto" gap="14px">
@@ -127,6 +146,10 @@ function Legend() {
           <Caption>{label}</Caption>
         </HStack>
       ))}
+      <HStack width="auto" gap="6px" vAlign="center">
+        <ArrowSample kind="reaction" />
+        <Caption>event starts an action</Caption>
+      </HStack>
     </HStack>
   );
 }

@@ -3,7 +3,7 @@ import { open, type Problem, type Workspace } from "../../src/check";
 import { type Details, detailsOf } from "../../src/details";
 import { type Address, addressOf, hiveCells, hiveLinks, isData, levelsOf, mapNodes, neighborsOf, renamedAddress, symbolAt } from "../../src/map";
 import { type DeclaredSymbol, fileOf } from "../../src/name_table";
-import { type Arrows, arrowsOf } from "./arrows";
+import { type Arrows, arrowsOf, type ExtraArrow } from "./arrows";
 import { Camera } from "./camera";
 import type { FilesState, SpecFiles } from "./spec_files";
 
@@ -29,7 +29,6 @@ export type Screen =
       /** True if one more click on the selected tile opens it. */
       canOpen: boolean;
       arrows: Arrows;
-      showsAllArrows: boolean;
       details: Details | null;
     };
 
@@ -85,7 +84,7 @@ export class MapPresenter {
   private _workspace: Workspace | null = null;
   private _address: Address;
   private _selected: string | null = null;
-  private _showsAllArrows = false;
+  private readonly _shownArrows = new Set<ExtraArrow>();
   /** The tiles at the last drawing. They find a selected tile again after a person renames it. */
   private _tiles: Tile[] = [];
   /** The current place, and the address of the declaration in it. They find it again after a new name. */
@@ -145,8 +144,8 @@ export class MapPresenter {
   }
 
   /** Applies to each place, so a person sets it one time. */
-  toggleAllArrows(): void {
-    this._showsAllArrows = !this._showsAllArrows;
+  toggleArrows(kind: ExtraArrow): void {
+    if (!this._shownArrows.delete(kind)) this._shownArrows.add(kind);
     this._show();
   }
 
@@ -206,8 +205,7 @@ export class MapPresenter {
       address,
       selected: selected?.name ?? null,
       canOpen: selected?.opens != null,
-      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), selected?.name ?? null, this._showsAllArrows),
-      showsAllArrows: this._showsAllArrows,
+      arrows: arrowsOf(owner == null ? [] : hiveLinks(names, owner), selected?.name ?? null, this._shownArrows),
       // On the full map the details would move the map, and the next click would not hit the same tile.
       details: owner == null || this._shown == null ? null : detailsOf(names, this._sources, this._shown),
     });

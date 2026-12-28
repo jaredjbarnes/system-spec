@@ -228,18 +228,23 @@ it("draws the arrows of the reactions, and the other arrows only for the selecte
   const arrows = () => ready(map).arrows.links.map(({ from, to, kind }) => `${kind} ${from} ${to}`);
   const all = ["reaction b Go", "wire b Log", "wire b Go", "use Go Log"];
   expect(arrows()).toEqual(["reaction b Go"]);
-  expect(ready(map).arrows.hasMore).toBe(true);
+  expect(ready(map).arrows.extras).toEqual([{ kind: "use", isShown: false }, { kind: "wire", isShown: false }]);
   map.select("Log");
   expect(arrows()).toEqual(["reaction b Go", "wire b Log", "use Go Log"]);
   map.select(null);
   expect(arrows()).toEqual(["reaction b Go"]);
-  map.toggleAllArrows();
+  map.toggleArrows("use");
+  expect(arrows()).toEqual(["reaction b Go", "use Go Log"]);
+  map.toggleArrows("wire");
   expect(arrows()).toEqual(all);
   map.open([]);
   map.open([A]);
   expect(arrows()).toEqual(all);
   map.open([A, "b"]);
-  expect(ready(map).arrows.hasMore).toBe(false);
+  expect(ready(map).arrows.extras).toEqual([]);
+  map.open([A]);
+  map.toggleArrows("use");
+  expect(arrows()).toEqual(["reaction b Go", "wire b Log", "wire b Go"]);
 });
 
 it("selects a tile with the first click, and opens it with the second", async () => {
